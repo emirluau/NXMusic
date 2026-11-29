@@ -23,18 +23,12 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 ## Features
 
 **Playback**
-- Streams from YouTube Music without an account. Signing in unlocks your library, likes and personal mixes.
-- Plays local files from `sdmc:/music` (MP3, FLAC, WAV, Opus, WebM) with their tags and embedded cover art. Browse them by song, or open **SD card → Browse** for folders, artists and albums.
-- Downloads songs and whole playlists for offline listening, in high quality or data-saver quality. When the connection drops, an **Offline** badge appears and it skips to songs that play offline.
-- Crossfade between songs (1–12 s) and gapless playback.
-- Playback speed from 0.5× to 2.0× that keeps the pitch the same, which is handy for podcasts.
-- 10-band equalizer with presets, repeat, auto-radio when the queue ends.
-- Smart shuffle that avoids playing the same artist twice in a row.
-- Volume normalization: loud songs are turned down so every song plays at a similar volume.
-- Sound effects: lo-fi, reverb, delay, pitch, chorus, deep voice, chipmunk, robot, auto-tune, 8D audio, vaporwave, telephone, underwater and karaoke (vocal remover), with adjustable strength.
-- Edit the queue: play a song next, move it up or down, or remove it.
-- Sleep timer, and the music pauses when headphones are unplugged.
-- Parental mode hides songs marked explicit, with an optional PIN to turn it off.
+- Streams from YouTube Music, no account needed. Signing in adds your library, likes and mixes.
+- Plays your own music from `sdmc:/music` (MP3, FLAC, WAV, Opus, WebM), by song, folder, artist or album.
+- Downloads songs and playlists for offline listening.
+- Crossfade, gapless playback, speed control, 10-band equalizer, volume normalization and smart shuffle.
+- Sound effects such as lo-fi, reverb, 8D audio, vaporwave and karaoke.
+- Queue editing, sleep timer and a parental mode.
 
 **Library**
 
@@ -43,12 +37,9 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 </p>
 
 - Your YouTube Music playlists, albums and artists.
-- Your Spotify playlists and liked songs. They play from YouTube Music, and every match is remembered, so a song is only looked up once.
-- Your own playlists, saved on the SD card. They also appear under **Library → Playlists**. Import and export them as M3U files (`sdmc:/music/playlists`).
-- Edit a playlist with the ✎ button on its page: name, description, cover and song order.
-- Share a song: a QR code opens it in YouTube Music on your phone.
-- Playlists on the SD card get a cover made from their first four songs.
-- A ♥ button that adds the current song to **Favorites**. When you are signed in to YouTube Music it also likes the song there.
+- Your Spotify playlists and liked songs, played from YouTube Music.
+- Your own playlists on the SD card, with M3U import/export and an editor for name, description, cover and order.
+- **Favorites** with the ♥ button, and song sharing with a QR code.
 
 **Interface**
 
@@ -60,15 +51,11 @@ The app and the overlay are remotes: they send commands to the service over IPC.
   <img src="docs/images/settings.jpg" alt="Settings with a video background" width="800">
 </p>
 
-- Synced lyrics from [LRCLIB](https://lrclib.net), falling back to YouTube Music's own lyrics, with an adjustable offset.
+- Synced lyrics from [LRCLIB](https://lrclib.net) and YouTube Music.
 - Full-screen player with audio visualizers.
-- Dark, light and OLED themes, accent colours (or one taken from the cover of the playing song), image and video backgrounds, adjustable UI scale (also in the full-screen player).
+- Themes, accent colours, image and video backgrounds, adjustable interface size.
 - English, Turkish, German and Spanish.
 - Touch screen and controller support.
-- "Now playing" toasts through Ultrahand.
-- In-app updates from GitHub releases.
-- **Settings → System → Report a bug** saves a report (version, settings, log without sign-in details) and shows a QR code that opens a new GitHub issue.
-- If the app crashes, the next start offers to make a bug report with the crash details.
 
 **Overlay**
 
@@ -76,11 +63,9 @@ The app and the overlay are remotes: they send commands to the service over IPC.
   <img src="docs/images/overlay.jpg" alt="NXMusic overlay over a game" width="800">
 </p>
 
-- Cover, title, artist, and a seek bar you can drag.
-- Play/pause, next, previous, add to Favorites.
-- Your playlists (local, Spotify, YouTube Music) and the queue.
-- Volume, shuffle, repeat, equalizer preset, sound effect, speed, sleep timer.
-- Shortcuts: **ZR** next, **ZL** previous, **Y** play/pause.
+- Now playing, seek bar, playback controls and Favorites.
+- Your playlists and the queue.
+- Volume, shuffle, repeat, equalizer, sound effects, speed and sleep timer.
 
 ## Requirements
 
@@ -101,8 +86,6 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 
 NXMusic looks for new versions each time it starts and asks before installing one. See [Updating](#updating).
 
-Optionally, put curl's [`cacert.pem`](https://curl.se/docs/caextract.html) at `sdmc:/config/nxmusic/cacert.pem` to turn on HTTPS certificate checks.
-
 ### SD card layout
 
 ```
@@ -117,34 +100,32 @@ SD:/
 ## Updating
 
 ### From the app
-1. NXMusic checks for updates by itself each time it starts and shows a box when a new version is available (you can turn this off under **Settings → System**). You can also check by hand with **Settings → System → Check for updates**.
-2. Choose **See what's new** to read the release notes, then **Download and install**.
-3. The app downloads the release, updates the app, the background service and the overlay, and then closes itself. Open it again from the Homebrew Menu to use the new version.
+NXMusic checks for updates when it starts and offers to install them. You can also use **Settings → System → Check for updates**. Your settings, playlists and music are kept.
 
-Your settings, sign-in files, playlists and music are kept. By default the app checks this repository; you can change it under **Settings → System → Update source**.
+Set **Settings → System → Update channel** to **Nightly** to also get pre-releases from the `nightly` branch.
 
 ### Manually
 1. Download the latest `nxmusic.zip` from the [Releases](../../releases) page.
-2. Extract it to the root of your SD card and overwrite the existing files. Your `config/nxmusic/` folder and `music/` folder are not touched.
-3. Restart the console so the new background service is loaded.
+2. Extract it to the root of your SD card and overwrite the existing files.
+3. Restart the console.
 
 ## Controls
 
-The screen has four areas: the **sidebar** on the left, the **top bar** (back, search, player, settings, account), the **content** in the middle and the **player bar** at the bottom. The bottom line of the screen always shows the buttons you can use right now.
+The bottom line of the screen always shows the buttons you can use right now.
 
 **Moving around**
 
 | Button | What it does |
 |---|---|
-| D-pad / left stick | Move the focus. Pressing past the edge of the content moves to the sidebar, the top bar or the player bar. |
+| D-pad / left stick | Move the focus. |
 | Right stick ← ↑ → ↓ | Jump straight to the sidebar, the top bar, the content or the player bar. |
 | **A** | Open or select. |
-| **B** | Go back. On the first page it moves to the sidebar; in the sidebar it asks to exit. |
-| **Y** | Options for the focused song, album or playlist (play next, add to queue, add to playlist, download...). |
+| **B** | Go back. |
+| **Y** | Options for the focused item. |
 | **X** | Refresh the page. |
-| **L** / **R** | Switch tabs (chips) on a page, or the library tabs in the sidebar. |
+| **L** / **R** | Switch tabs. |
 | **ZR** | Open search on pages that have it. |
-| Touch screen | Tap anything, including the button hints at the bottom of the screen. Drag to scroll pages, lists, lyrics and the queue; swipe a row of cards sideways. |
+| Touch screen | Tap and drag to scroll. |
 
 **Playback (from any screen)**
 
@@ -153,7 +134,7 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | **ZL** / **ZR** | Previous / next song. |
 | Click the right stick (**RS**) | Play / pause. |
 | **+** | Open or close the full-screen player. |
-| **−** | Turn the screen off (music keeps playing). Press any button to turn it back on. |
+| **−** | Turn the screen off. |
 
 **Full-screen player**
 
@@ -168,15 +149,7 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | Right stick ← / → | Change the visualizer. |
 | Tap a lyric line | Jump to that part of the song. |
 
-**Queue (press Y in the player)**
-
-Press **A** on a song to play it now, play it next, move it, or remove it. When moving a song, use ↑ / ↓ to carry it and **A** to drop it.
-
-**Settings**
-
-Settings are split into tabs (Appearance, Playback, Lyrics & visuals, Downloads & files, Accounts, System); switch tabs with **L** / **R**. Use ↑ / ↓ to choose a setting, ← / → to change its value, and **A** to open it or flip a switch. In the equalizer, ← / → picks a band, ↑ / ↓ changes it, **L** / **R** switches presets, **X** resets it and **Y** turns it on or off.
-
-The overlay has its own shortcuts, listed under [Features](#features).
+In the queue (**Y** in the player), press **A** on a song to play it now, play it next, move it or remove it.
 
 ## Accounts
 
@@ -220,7 +193,7 @@ Spotify does not allow its audio to be played on the Switch. NXMusic **reads you
 4. Choose **Sign in on this console** and sign in in the web browser that opens (full application mode is required, see [Requirements](#requirements)).
 5. Your playlists appear under the **Spotify** chip in the library, and in the overlay.
 
-Only playlists you created or follow are available. Spotify does not give new developer apps access to its algorithmic playlists, such as Discover Weekly.
+Algorithmic playlists such as Discover Weekly are not available.
 
 ## Building
 
@@ -239,26 +212,9 @@ export DEVKITPRO=/opt/devkitpro
 make
 ```
 
-This builds the app, the service and the overlay. It then lays them out like an SD card in `dist/` and packs them into `nxmusic.zip`.
+This builds everything into `dist/` and `nxmusic.zip`.
 
-You can also build the parts one at a time:
-
-```bash
-make app
-```
-```bash
-make sysmodule
-```
-```bash
-make overlay
-```
-
-The app links ffmpeg for video backgrounds. If `ffmpeg` is in a different devkitPro install, point `APP_DEVKITPRO` at it.
-
-**Publishing a release that the in-app updater can find:**
-1. Raise `APP_VERSION` in `app/Makefile`, for example `0.2.0`.
-2. Run `make`.
-3. Create a GitHub release tagged `v0.2.0`, and attach `nxmusic.zip`.
+Single parts: `make app`, `make sysmodule`, `make overlay`.
 
 ## Credits
 

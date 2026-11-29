@@ -31,6 +31,8 @@ public:
     bool fullscreen() override { return true; }
 
     std::vector<std::pair<std::string, std::string>> hints() override {
+        if (m_moving >= 0) return {{GLYPH_DPAD, T("queue.move_hint")}, {GLYPH_A, T("queue.done")}};
+        if (m_showQueue) return {{GLYPH_Y, T("player.lyrics")}, {GLYPH_A, T("queue.options")}, {GLYPH_X, T("hint.shuffle")}};
         return {{GLYPH_Y, m_showQueue ? T("player.lyrics") : T("hint.queue")}, {GLYPH_L GLYPH_R, T("hint.seek")},
                 {"RS", T("hint.visualizer")}};
     }
@@ -62,6 +64,18 @@ public:
             app.toast(T("settings.visualizer") + ": " + T("viz." + ms[i].id));
             return true;
         }
+        if (m_moving >= 0) {   // move mode: up/down carries the song, A/B drops it
+            int n = (int)m_queue.size();
+            int d = in.repeat(HidNpadButton_AnyUp) ? -1 : in.repeat(HidNpadButton_AnyDown) ? 1 : 0;
+            if (d && m_moving + d >= 0 && m_moving + d < n) {
+                if (R_SUCCEEDED(ytmcMoveInQueue((u32)m_moving, (u32)(m_moving + d)))) {
+                    std::swap(m_queue[m_moving], m_queue[m_moving + d]);
+                    m_moving += d; m_queueSel = m_moving;
+                }
+            }
+            if (in.pressed(HidNpadButton_A) || in.pressed(HidNpadButton_B) || in.pressed(HidNpadButton_Y)) m_moving = -1;
+            return true;
+        }
         if (in.pressed(HidNpadButton_Y)) {
             m_showQueue = !m_showQueue;
             m_queueSel = std::max(0, s.queue_index);
@@ -74,7 +88,7 @@ public:
         if (m_showQueue) {
             if (in.repeat(HidNpadButton_AnyUp)) { if (m_queueSel > 0) m_queueSel--; return true; }
             if (in.repeat(HidNpadButton_AnyDown)) { if (m_queueSel + 1 < (int)m_queue.size()) m_queueSel++; return true; }
-            if (in.pressed(HidNpadButton_A)) { ytmcJumpTo((u32)m_queueSel); return true; }
+            if (in.pressed(HidNpadButton_A) && m_queueSel < (int)m_queue.size()) { songMenu(app, m_queueSel); return true; }
             if (in.pressed(HidNpadButton_X)) { ytmcSetShuffle(!s.shuffle); return true; }
             return false;
         }
@@ -223,6 +237,27 @@ private:
         if (!ly.source.empty()) g.text(ly.source, cx, kLyricBottom + 4, 13, th.textFaint, kLyricW);
     }
 
+    void songMenu(App &app, int idx) {
+        int cur = app.status.queue_index;
+        std::vector<MenuOption> o;
+        o.push_back({T("queue.play_now"), [idx] { ytmcJumpTo((u32)idx); }});
+        if (cur >= 0 && idx != cur && idx != cur + 1)
+            o.push_back({T("queue.play_next"), [this, idx, cur] {
+                u32 to = (u32)(idx < cur ? cur : cur + 1);
+                if (R_SUCCEEDED(ytmcMoveInQueue((u32)idx, to))) { m_queueSel = (int)to; m_queueRev = ~0u; }
+            }});
+        o.push_back({T("queue.move"), [this, idx] { m_moving = idx; m_queueSel = idx; }});
+        if (idx != cur)
+            o.push_back({T("queue.remove"), [this, &app, idx] {
+                if (R_SUCCEEDED(ytmcRemoveFromQueue((u32)idx))) {
+                    if (idx < (int)m_queue.size()) m_queue.erase(m_queue.begin() + idx);
+                    m_queueSel = std::min(m_queueSel, std::max(0, (int)m_queue.size() - 1));
+                    app.toast(T("queue.removed"));
+                }
+            }});
+        app.menu(m_queue[idx].title, o);
+    }
+
     std::vector<std::string> wrap(Gfx &g, const std::string &text) {
         std::vector<std::string> out;
         std::string line, word;
@@ -247,7 +282,7 @@ private:
         Gfx &g = app.gfx;
         const Theme &th = app.th;
         const YtmStatus &s = app.status;
-        syncQueue(app);
+        if (m_moving < 0) syncQueue(app);
         int qx = kLyricX - 16, qy = kLyricTop - 20, qw = kLyricW + 60, qh = kLyricBottom - qy;
         int rowH = 58, visible = qh / rowH;
         int first = std::clamp(m_queueSel - visible / 2, 0, std::max(0, (int)m_queue.size() - visible));
@@ -262,14 +297,18 @@ private:
             const YtmTrack &t = m_queue[i];
             int y = qy + (i - first) * rowH;
             bool cur = i == s.queue_index, foc = i == m_queueSel;
-            if (foc) g.rrect(qx, y, qw, rowH - 6, 8, th.text.withAlpha(30));
+            if (foc) g.rrect(qx, y, qw, rowH - 6, 8, i == m_moving ? th.accent.withAlpha(70) : th.text.withAlpha(30));
             g.image(t.thumb, qx + 8, y + 5, 42, 42, th.surface);
             g.text(t.title, qx + 62, y + 5, 18, cur ? th.accent : th.text, qw - 150);
             g.text(t.artist, qx + 62, y + 28, 14, th.textDim, qw - 150);
             if (t.duration_ms) g.text(ytm::formatDuration(t.duration_ms), qx + qw - 12, y + 16, 14, th.textDim, 0, Align::Right);
             if (foc) app.drawFocus(qx, y, qw, rowH - 6, 8);
             int idx = i;
-            app.hit(qx, y, qw, rowH - 6, [this, idx] { m_queueSel = idx; ytmcJumpTo((u32)idx); });
+            app.hit(qx, y, qw, rowH - 6, [this, &app, idx] {
+                if (m_moving >= 0) return;
+                if (m_queueSel == idx) songMenu(app, idx);   // second tap: options
+                else m_queueSel = idx;
+            });
         }
         g.clip(nullptr);
         if (m_queue.empty()) g.text(T("player.queue_empty"), kLyricX, 260, 22, th.textDim, kLyricW);
@@ -277,6 +316,7 @@ private:
 
     bool  m_showQueue = false;
     int   m_queueSel = 0;
+    int   m_moving = -1;      // queue index being moved, -1 = not moving
     u32   m_queueRev = ~0u;
     std::vector<YtmTrack> m_queue;
     viz::Visualizer m_viz;

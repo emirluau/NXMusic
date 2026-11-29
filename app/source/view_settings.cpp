@@ -186,6 +186,8 @@ public:
             [](App &app, int d) { app.cfg.lyricOffsetMs = std::clamp(app.cfg.lyricOffsetMs + d * 250, -5000, 5000); app.saveConfig(); });
         row(T("settings.quality"), [](App &app) { return app.cfg.highQuality ? T("settings.quality_high") : T("settings.quality_low"); },
             [](App &app, int) { app.cfg.highQuality = !app.cfg.highQuality; app.saveConfig(); });
+        row(T("settings.download_quality"), [](App &app) { return app.cfg.downloadHighQuality ? T("settings.quality_high") : T("settings.quality_low"); },
+            [](App &app, int) { app.cfg.downloadHighQuality = !app.cfg.downloadHighQuality; app.saveConfig(); });
         row(T("settings.autoradio"), [](App &app) { return app.cfg.autoRadio ? T("settings.on") : T("settings.off"); },
             [](App &app, int) { app.cfg.autoRadio = !app.cfg.autoRadio; app.saveConfig(); });
 
@@ -256,6 +258,8 @@ public:
             });
         row(T("settings.check_updates"), [](App &) { return std::string(); }, nullptr,
             [](App &app) { app.checkForUpdate(); });
+        row(T("bug.title"), [](App &) { return std::string(); }, nullptr,
+            [](App &app) { app.push(makeBugReportView(app)); });
         row(T("settings.paths"), [](App &) { return std::string(ytm::kConfigDir); }, nullptr, [](App &) {});
 
         m_sel = std::clamp(m_sel, 0, (int)m_rows.size() - 1);

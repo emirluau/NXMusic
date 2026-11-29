@@ -120,7 +120,9 @@ bool DownloadManager::runJob(DownloadJob &job, const ytm::Config &cfg) {
     if (isDownloaded(id)) return true;
 
     ytm::StreamInfo info;
-    if (!ytm::resolveStream(id, cfg, info)) { job.error = info.error; return false; }
+    ytm::Config dcfg = cfg;
+    dcfg.highQuality = cfg.downloadHighQuality;
+    if (!ytm::resolveStream(id, dcfg, info)) { job.error = info.error; return false; }
 
     std::string part = base(id) + ".part";
     FILE *f = fopen(part.c_str(), "wb");

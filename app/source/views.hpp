@@ -85,4 +85,5 @@ ViewPtr makeNowPlayingView();
 ViewPtr makeSettingsView();
 ViewPtr makeEqView();
 namespace updater { struct Release; }
+ViewPtr makeBugReportView(App &app);
 ViewPtr makeUpdateView(std::shared_ptr<updater::Release> rel, std::function<void()> install);

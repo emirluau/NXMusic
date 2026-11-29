@@ -32,6 +32,7 @@ public:
     void prev();
     void seek(u32 ms);
     void jumpTo(u32 index);
+    bool editQueue(u32 op, u32 from, u32 to);   // remove / move one song (not the one playing)
     void setVolume(float v);
     void setEq(const YtmEqConfig &eq);
     YtmEqConfig getEq();

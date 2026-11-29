@@ -99,6 +99,8 @@ Result ytmcSetRepeat(u32 mode) { return cmdU32(YtmCmd_SetRepeat, mode); }
 Result ytmcSetSleepTimer(u32 minutes) { return cmdU32(YtmCmd_SetSleepTimer, minutes); }
 Result ytmcSetLiked(bool liked) { return cmdU32(YtmCmd_SetLiked, liked ? 1 : 0); }
 Result ytmcSetSpeed(float speed) { CHECK(); return serviceDispatchIn(&g_srv, YtmCmd_SetSpeed, speed); }
+Result ytmcRemoveFromQueue(u32 index) { CHECK(); YtmQueueEdit e = {0, index, 0}; return serviceDispatchIn(&g_srv, YtmCmd_EditQueue, e); }
+Result ytmcMoveInQueue(u32 from, u32 to) { CHECK(); YtmQueueEdit e = {1, from, to}; return serviceDispatchIn(&g_srv, YtmCmd_EditQueue, e); }
 Result ytmcReloadConfig(void) { return cmd0(YtmCmd_ReloadConfig); }
 Result ytmcShutdown(void)    { return cmd0(YtmCmd_Shutdown); }
 

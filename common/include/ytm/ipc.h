@@ -39,6 +39,7 @@ typedef enum {
     YtmCmd_SetSleepTimer= 22,  // in raw: u32 minutes (0 = off)
     YtmCmd_SetSpeed     = 23,  // in raw: float 0.5..2.0
     YtmCmd_SetLiked     = 24,  // in raw: u32 (1 = like current song, 0 = unlike)
+    YtmCmd_EditQueue    = 25,  // in raw: YtmQueueEdit
     YtmCmd_Shutdown     = 99,
 } YtmCmd;
 
@@ -72,6 +73,12 @@ typedef struct {
     u8    source;        // YtmSource
     u8    reserved[3];
 } YtmTrack;             // 872 bytes
+
+typedef struct {
+    u32 op;      // 0 = remove `from`, 1 = move `from` to `to`
+    u32 from;
+    u32 to;
+} YtmQueueEdit;
 
 typedef struct {
     u8    enabled;

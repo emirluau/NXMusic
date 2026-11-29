@@ -73,6 +73,7 @@ bool Config::load(const char *path) {
     updateRepo  = j.value("update_repo", updateRepo);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
     highQuality = j.value("high_quality", highQuality);
+    downloadHighQuality = j.value("download_high_quality", downloadHighQuality);
     eqPreset    = j.value("eq_preset", eqPreset);
     spotifyClientId = j.value("spotify_client_id", spotifyClientId);
     autoRadio   = j.value("auto_radio", autoRadio);
@@ -119,6 +120,7 @@ bool Config::save(const char *path) const {
     j["crossfade_s"] = crossfadeSec;
     j["update_repo"] = updateRepo;
     j["high_quality"] = highQuality;
+    j["download_high_quality"] = downloadHighQuality;
     j["eq_preset"] = eqPreset;
     j["spotify_client_id"] = spotifyClientId;
     j["auto_radio"] = autoRadio;

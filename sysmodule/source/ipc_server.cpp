@@ -84,6 +84,7 @@ Result dispatch(Player &p, const Request &r, std::vector<u8> &out, bool &quit) {
     case YtmCmd_SetSleepTimer: { u32 m = 0; getIn(r, m); p.setSleepTimer(m); return 0; }
     case YtmCmd_SetSpeed: { float v = 1; getIn(r, v); p.setSpeed(v); return 0; }
     case YtmCmd_SetLiked: { u32 v = 0; getIn(r, v); p.setLiked(v != 0); return 0; }
+    case YtmCmd_EditQueue: { YtmQueueEdit e{}; if (!getIn(r, e)) return MAKERESULT(Module_Libnx, LibnxError_BadInput); return p.editQueue(e.op, e.from, e.to) ? 0 : MAKERESULT(Module_Libnx, LibnxError_BadInput); }
     case YtmCmd_JumpTo: { u32 i = 0; getIn(r, i); p.jumpTo(i); return 0; }
     case YtmCmd_SetVolume: { float v = 1; getIn(r, v); p.setVolume(v); return 0; }
     case YtmCmd_SetEq: { YtmEqConfig e{}; if (!getIn(r, e)) return MAKERESULT(Module_Libnx, LibnxError_BadInput); p.setEq(e); return 0; }

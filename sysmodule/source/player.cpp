@@ -196,6 +196,41 @@ void Player::jumpTo(u32 index) {
     if (it != m_order.end()) requestLoad((int)(it - m_order.begin()));
 }
 
+bool Player::editQueue(u32 op, u32 from, u32 to) {
+    std::lock_guard<std::mutex> lk(m_mtx);
+    int n = (int)m_queue.size();
+    if ((int)from >= n || (op == 1 && (int)to >= n) || op > 1) return false;
+    int cur = (m_orderPos >= 0 && m_orderPos < (int)m_order.size()) ? m_order[m_orderPos] : -1;
+    if (op == 0 && (int)from == cur) return false;     // skip instead of removing the song that plays
+    if (op == 1 && from == to) return true;
+    // map[old queue index] = new index (-1 = removed)
+    std::vector<int> map(n);
+    std::vector<YtmTrack> q;
+    if (op == 0) {
+        for (int i = 0; i < n; i++) map[i] = i == (int)from ? -1 : (i < (int)from ? i : i - 1);
+        q = m_queue; q.erase(q.begin() + from);
+    } else {
+        std::vector<int> idx(n);
+        for (int i = 0; i < n; i++) idx[i] = i;
+        int v = idx[from]; idx.erase(idx.begin() + from); idx.insert(idx.begin() + to, v);
+        q.resize(n);
+        for (int i = 0; i < n; i++) { map[idx[i]] = i; q[i] = m_queue[idx[i]]; }
+    }
+    int reqIdx = (m_reqLoad >= 0 && m_reqLoad < (int)m_order.size()) ? m_order[m_reqLoad] : -1;
+    m_queue.swap(q);
+    std::vector<int> ord;
+    if (m_shuffle) { for (int o : m_order) if (map[o] >= 0) ord.push_back(map[o]); }
+    else for (int i = 0; i < (int)m_queue.size(); i++) ord.push_back(i);
+    m_order.swap(ord);
+    auto posOf = [&](int qi) { auto it = std::find(m_order.begin(), m_order.end(), qi); return it == m_order.end() ? -1 : (int)(it - m_order.begin()); };
+    if (cur >= 0) m_orderPos = posOf(map[cur]);
+    if (reqIdx >= 0) m_reqLoad = map[reqIdx] >= 0 ? posOf(map[reqIdx]) : m_orderPos;
+    if (m_resumeIdx >= 0) m_resumeIdx = map[m_resumeIdx];
+    m_queueRev++;
+    cancelPreload();
+    return true;
+}
+
 void Player::persistAudioSettings() {
     ytm::Config c;
     c.load();

@@ -25,10 +25,11 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 **Playback**
 - Streams from YouTube Music without an account. Signing in unlocks your library, likes and personal mixes.
 - Plays local files from `sdmc:/music` (MP3, FLAC, WAV, Opus, WebM), including embedded cover art.
-- Downloads songs for offline listening. When the connection drops, it skips to songs that play offline.
+- Downloads songs and whole playlists for offline listening, in high quality or data-saver quality. When the connection drops, an **Offline** badge appears and it skips to songs that play offline.
 - Crossfade between songs (1–12 s) and gapless playback.
 - Playback speed from 0.5× to 2.0× that keeps the pitch the same, which is handy for podcasts.
 - 10-band equalizer with presets, shuffle, repeat, auto-radio when the queue ends.
+- Edit the queue: play a song next, move it up or down, or remove it.
 - Sleep timer, and the music pauses when headphones are unplugged.
 
 **Library**
@@ -45,6 +46,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Touch screen and controller support.
 - "Now playing" toasts through Ultrahand.
 - In-app updates from GitHub releases.
+- **Settings → About → Report a bug** saves a report (version, settings, log without sign-in details) and shows a QR code that opens a new GitHub issue.
 
 **Overlay**
 

@@ -700,6 +700,7 @@ void App::pollStatus() {
     online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &st)) && st == NifmInternetConnectionStatus_Connected;
     // Back online after being offline: sign-in and library were not loaded, retry them.
     if (online && !m_wasOnline && m_sessionLoaded && !loggedIn) reloadSession();
+    if (online != m_wasOnline && m_sessionLoaded) toast(T(online ? "status.back_online" : "status.offline_toast"));
     m_wasOnline = online;
 
     // Lyrics follow the current track.
@@ -1268,6 +1269,13 @@ void App::drawStatusIcons(int right, int y) {
     gfx.icon(Gfx::Icon::Battery, x, y, 24, charger != PsmChargerType_Unconnected ? th.accent : th.textDim);
     x -= 30;
     gfx.icon(Gfx::Icon::Wifi, x, y, 22, online ? th.textDim : th.textFaint.withAlpha(110));
+    if (!online) {   // offline mode: a clear pill next to the Wi-Fi icon
+        std::string lbl = T("status.offline");
+        int w = gfx.measure(lbl, 15) + 24;
+        x -= w + 8;
+        gfx.rrect(x, y - 2, w, 26, 13, th.accent);
+        gfx.text(lbl, x + w / 2, y + 2, 15, th.accentText, 0, Align::Center);
+    }
     time_t t = time(nullptr);
     struct tm lt;
     localtime_r(&t, &lt);

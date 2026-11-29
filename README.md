@@ -126,7 +126,7 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | **X** | Refresh the page. |
 | **L** / **R** | Switch tabs (chips) on a page, or the library tabs in the sidebar. |
 | **ZR** | Open search on pages that have it. |
-| Touch screen | Tap anything. |
+| Touch screen | Tap anything. Drag to scroll pages, lists, lyrics and the queue; swipe a row of cards sideways. |
 
 **Playback (from any screen)**
 

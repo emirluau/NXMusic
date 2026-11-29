@@ -113,6 +113,8 @@ public:
                     if (app.cfg.homeSource == "spotify" && !app.spotifyLoggedIn) app.toast(T("home.spotify_login"));
                     app.refreshHome();
                 });
+            toggle(T("settings.animations"), D("animations"), [](App &app) { return app.cfg.animations; },
+                [](App &app) { app.cfg.animations = !app.cfg.animations; app.saveConfig(); });
             choice(T("settings.background"), D("background"),
                 [](App &app) {
                     if (app.cfg.background.empty()) return T("settings.none");
@@ -298,7 +300,15 @@ public:
         return h;
     }
 
+    bool scrollBy(App &, int, int, int, int dy) override {
+        if (!dy) return false;
+        m_touchScroll = true;
+        m_scroll = std::clamp(m_scroll - dy, 0.0f, (float)std::max(0, m_totalH - m_viewH));
+        return true;
+    }
+
     bool handleInput(App &app, const Input &in) override {
+        if (in.down) m_touchScroll = false;
         if (m_rows.empty() || m_rebuild) { m_rebuild = false; m_vizMode = app.cfg.vizMode; m_bgShown = !app.cfg.background.empty(); build(); }
         if (in.pressed(HidNpadButton_L)) { selectChip(app, m_cat - 1); return true; }
         if (in.pressed(HidNpadButton_R)) { selectChip(app, m_cat + 1); return true; }
@@ -327,8 +337,11 @@ public:
         const int rowH = 78, gap = 10, step = rowH + gap;
         int total = (int)m_rows.size() * step;
         int selY = m_sel * step;
-        if (selY < m_scroll) m_scroll = (float)selY;
-        if (selY + rowH > m_scroll + viewH) m_scroll = (float)(selY + rowH - viewH + 4);
+        m_totalH = total; m_viewH = viewH;
+        if (!m_touchScroll) {
+            if (selY < m_scroll) m_scroll = (float)selY;
+            if (selY + rowH > m_scroll + viewH) m_scroll = (float)(selY + rowH - viewH + 4);
+        }
         SDL_Rect clip{kContentX - 16, top - 6, kContentW + 40, viewH + 6};
         g.clip(&clip);
         int x = kContentX, w = kContentW;
@@ -388,6 +401,8 @@ private:
     std::vector<Row> m_rows;
     bool  m_rebuild = false;
     bool  m_bgShown = false;
+    bool  m_touchScroll = false;
+    int   m_totalH = 0, m_viewH = 0;
     std::string m_vizMode;
     int   m_cat = 0;
     int   m_sel = 0;

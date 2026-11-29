@@ -31,7 +31,8 @@ struct Config {
     std::string homeSource = "youtube";   // home feed: youtube | spotify
     std::string vizMode = "color";
     std::map<std::string, int> viz;
-    int         uiScale = 100;         // 80..130 %
+    int         uiScale = 100;
+    bool        animations = true;     // page transition animations         // 80..130 %
     // Content
     std::string hl = "en";
     std::string gl = "US";

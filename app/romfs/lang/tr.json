@@ -478,5 +478,7 @@
   "share.title": "Paylaş",
   "share.scan": "Bu şarkıyı YouTube Music'te açmak için kodu telefonunla tara.",
   "share.unavailable": "Bu şarkı paylaşılamıyor",
-  "crash.title": "NXMusic geçen sefer bir hata yüzünden kapandı"
+  "crash.title": "NXMusic geçen sefer bir hata yüzünden kapandı",
+  "settings.animations": "Animasyonlar",
+  "settings.desc.animations": "Ekranlar arasında kayarak ve solarak geçiş"
 }

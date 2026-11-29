@@ -23,6 +23,7 @@ public:
     int  chipIndex() override { return m_chip; }
     void selectChip(App &app, int idx) override;
     std::vector<std::pair<std::string, std::string>> hints() override;
+    bool scrollBy(App &app, int x, int y, int dx, int dy) override;
 
     bool tilesFirstShelf = false;      // home: first shelf as a 3-column "quick picks" grid
     bool radioOnPlay = false;          // search results: play song radio instead of the list
@@ -38,6 +39,7 @@ protected:
         int h = 0;
         int sel = 0;
         float scrollX = 0;
+        bool  freeX = false;          // scrolled by touch: don't snap to the selection
         bool focusable() const { return kind == Header || kind == Cards || kind == Track || kind == Tiles; }
     };
 
@@ -68,6 +70,8 @@ protected:
     std::vector<Row> m_rows;
     int   m_focus = -1;
     float m_scroll = 0, m_scrollTarget = 0;
+    bool  m_touchScroll = false;      // scrolled by touch: don't snap to the focus
+    int   m_totalH = 0, m_viewH = 0, m_lastTop = 0;
     u64   m_lastAuto = 0;
 };
 

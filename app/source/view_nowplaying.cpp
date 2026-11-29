@@ -52,6 +52,21 @@ public:
         }
     }
 
+    bool scrollBy(App &, int, int, int, int dy) override {
+        if (!dy) return false;
+        if (m_showQueue) {
+            // Queue list: move the selection one row per row height dragged.
+            m_dragAcc += dy;
+            while (m_dragAcc <= -58 && m_queueSel + 1 < (int)m_queue.size()) { m_queueSel++; m_dragAcc += 58; }
+            while (m_dragAcc >= 58 && m_queueSel > 0) { m_queueSel--; m_dragAcc -= 58; }
+            if (std::abs(m_dragAcc) >= 58) m_dragAcc = 0;   // at an end
+            return true;
+        }
+        m_manualScroll -= dy;               // lyrics: scroll by hand, re-follow after a few seconds
+        m_manualUntil = nowMs() + 4000;
+        return true;
+    }
+
     bool handleInput(App &app, const Input &in) override {
         const YtmStatus &s = app.status;
         // Right stick left/right: cycle visualizer modes.
@@ -325,7 +340,8 @@ private:
 
     bool  m_showQueue = false;
     int   m_queueSel = 0;
-    int   m_moving = -1;      // queue index being moved, -1 = not moving
+    int   m_moving = -1;
+    int   m_dragAcc = 0;      // queue index being moved, -1 = not moving
     u32   m_queueRev = ~0u;
     std::vector<YtmTrack> m_queue;
     viz::Visualizer m_viz;

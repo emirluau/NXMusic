@@ -478,5 +478,7 @@
   "share.title": "Share",
   "share.scan": "Scan the code with your phone to open this song in YouTube Music.",
   "share.unavailable": "This song cannot be shared",
-  "crash.title": "NXMusic closed because of an error last time"
+  "crash.title": "NXMusic closed because of an error last time",
+  "settings.animations": "Animations",
+  "settings.desc.animations": "Slide and fade between screens"
 }

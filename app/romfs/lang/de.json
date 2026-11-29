@@ -130,5 +130,7 @@
   "share.title": "Teilen",
   "share.scan": "Scanne den Code mit dem Handy, um den Song in YouTube Music zu öffnen.",
   "share.unavailable": "Dieser Song kann nicht geteilt werden",
-  "crash.title": "NXMusic wurde beim letzten Mal wegen eines Fehlers beendet"
+  "crash.title": "NXMusic wurde beim letzten Mal wegen eines Fehlers beendet",
+  "settings.animations": "Animationen",
+  "settings.desc.animations": "Übergänge zwischen Bildschirmen"
 }

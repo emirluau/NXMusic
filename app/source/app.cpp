@@ -81,6 +81,7 @@ bool App::init() {
 }
 
 void App::shutdown() {
+    if (m_transRt) { SDL_DestroyTexture(m_transRt); m_transRt = nullptr; }
     {
         std::lock_guard<std::mutex> lk(m_jobMtx);
         m_workerRun = false;
@@ -173,17 +174,53 @@ void App::pollInput(Input &in) {
     }
 
     HidTouchScreenState ts{};
+    auto sc = [this](int v) { return (int)(v / m_frameScale); };
     if (hidGetTouchScreenStates(&ts, 1) && ts.count > 0) {
-        if (!m_touchDown) { m_touchDown = true; m_touchX = ts.touches[0].x; m_touchY = ts.touches[0].y; }
+        int x = ts.touches[0].x, y = ts.touches[0].y;
+        if (!m_touchDown) {
+            m_touchDown = true;
+            m_touchX = m_touchLastX = x; m_touchY = m_touchLastY = y;
+            m_dragAxis = 0; m_flingV = 0; m_dragVel = 0;
+        } else {
+            // Moved more than a few pixels: it is a drag, not a tap.
+            if (!m_dragAxis && (std::abs(x - m_touchX) > 14 || std::abs(y - m_touchY) > 14))
+                m_dragAxis = std::abs(y - m_touchY) >= std::abs(x - m_touchX) ? 1 : 2;
+            if (m_dragAxis) {
+                int d = m_dragAxis == 1 ? y - m_touchLastY : x - m_touchLastX;
+                in.drag = true;
+                in.sx = sc(m_touchX); in.sy = sc(m_touchY);
+                (m_dragAxis == 1 ? in.dy : in.dx) = sc(d);
+                m_dragVel = m_dragVel * 0.5f + d * 0.5f;
+            }
+            m_touchLastX = x; m_touchLastY = y;
+        }
     } else if (m_touchDown) {
         m_touchDown = false;
+        if (m_dragAxis) {
+            // Released while moving: keep scrolling and slow down.
+            if (std::fabs(m_dragVel) > 4) { m_flingV = m_dragVel; m_flingAxis = m_dragAxis; m_flingX = m_touchX; m_flingY = m_touchY; }
+            m_dragAxis = 0;
+            return;
+        }
         in.tap = true;
         in.tx = (int)(m_touchX / m_frameScale);
         in.ty = (int)(m_touchY / m_frameScale);
     }
 }
 
-void App::update(const Input &in) {
+void App::update(const Input &inRaw) {
+    Input in = inRaw;
+    // Fling after a drag: feed decaying movement as drag input.
+    if (!in.drag && m_flingV != 0 && !m_touchDown) {
+        if (in.down || in.tap) m_flingV = 0;
+        else {
+            in.drag = true;
+            in.sx = (int)(m_flingX / m_frameScale); in.sy = (int)(m_flingY / m_frameScale);
+            (m_flingAxis == 1 ? in.dy : in.dx) = (int)(m_flingV / m_frameScale);
+            m_flingV *= 0.93f;
+            if (std::fabs(m_flingV) < 1.0f) m_flingV = 0;
+        }
+    }
     if (m_screenOff) {
         if (in.down || in.tap) { m_screenOff = false; if (m_lblOk) lblSwitchBacklightOn(0); }
         return;
@@ -213,6 +250,15 @@ void App::update(const Input &in) {
         return;
     }
 
+    if (in.drag && !modal && v) {
+        bool fs = v->fullscreen();
+        if (!fs && in.sx < kSidebarW && in.sy < kPanelBottom) {
+            m_libScroll -= in.dy;
+            m_libTouchScroll = true;
+        } else if (!v->scrollBy(*this, in.sx, in.sy, in.dx, in.dy)) {
+            m_flingV = 0;
+        }
+    }
     if (in.tap) {
         auto hits = m_hits;
         SDL_Point p{in.tx, in.ty};
@@ -284,6 +330,7 @@ void App::focusSidebar() {
 }
 
 void App::updateSidebar(const Input &in) {
+    if (in.down) m_libTouchScroll = false;   // buttons: follow the selection again
     auto entries = libraryEntries();
     int n = kListStart + (int)entries.size();
     m_sideSel = std::clamp(m_sideSel, 0, n - 1);
@@ -427,17 +474,25 @@ void App::topBarAction(int idx) {
 
 // ------------------------------------------------------------------ navigation
 
+void App::startTransition(int dir) {
+    if (!cfg.animations) return;
+    m_transStart = nowMs();
+    m_transDir = dir;
+}
+
 void App::push(ViewPtr v) {
+    if (!v->modal()) startTransition(1);
     m_stack.push_back(v);
     if (!v->modal()) m_area = Area::Content;
     v->onShow(*this);
 }
 
 void App::pop() {
-    if (m_stack.size() > 1) m_stack.pop_back();
+    if (m_stack.size() > 1) { m_stack.pop_back(); startTransition(-1); }
 }
 
 void App::switchSection(int idx) {
+    if (idx != m_section || m_stack.size() > 1) startTransition(0);
     m_section = std::clamp(idx, 0, SecCount - 1);
     m_stack.clear();
     m_stack.push_back(m_roots[m_section]);
@@ -1196,10 +1251,43 @@ void App::draw() {
     Color panelSolid = th.panel;
     if (wall) th.panel = th.panel.withAlpha(th.light ? 215 : 190);
     ViewPtr v = top();
+    // Page transition: the new page is drawn into a texture that slides and
+    // fades in (Settings > Appearance > Animations).
+    float tt = m_transStart ? (float)(nowMs() - m_transStart) / kTransMs : 1.0f;
+    bool anim = tt < 1.0f && v && !v->modal();
+    if (!anim) m_transStart = 0;
+    auto beginAnim = [&]() {
+        if (!anim) return;
+        SDL_Renderer *r = m_renderer;
+        if (!m_transRt) {
+            m_transRt = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+            if (m_transRt) SDL_SetTextureBlendMode(m_transRt, SDL_BLENDMODE_BLEND);
+        }
+        if (!m_transRt || SDL_SetRenderTarget(r, m_transRt) != 0) { anim = false; return; }
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+        SDL_RenderClear(r);
+        gfx.setScale(m_frameScale);
+    };
+    auto endAnim = [&](const SDL_Rect *clipPx) {
+        if (!anim) return;
+        SDL_Renderer *r = m_renderer;
+        SDL_SetRenderTarget(r, nullptr);
+        float e = 1 - (1 - tt) * (1 - tt) * (1 - tt);   // ease out
+        SDL_RenderSetScale(r, 1, 1);
+        if (clipPx) SDL_RenderSetClipRect(r, clipPx);
+        SDL_SetTextureAlphaMod(m_transRt, (uint8_t)(255 * e));
+        int off = (int)((1 - e) * 48);
+        SDL_Rect dst{m_transDir > 0 ? off : m_transDir < 0 ? -off : 0, m_transDir == 0 ? off / 2 : 0, 1280, 720};
+        SDL_RenderCopy(r, m_transRt, nullptr, &dst);
+        SDL_RenderSetClipRect(r, nullptr);
+        gfx.setScale(m_frameScale);
+    };
     if (v && v->modal()) {
         v->draw(*this, 0);
     } else if (v && v->fullscreen()) {
+        beginAnim();
         v->draw(*this, 0);
+        endAnim(nullptr);
         drawPlayerBar();
         drawFooter();
     } else {
@@ -1207,12 +1295,16 @@ void App::draw() {
         gfx.rrect(kMainX, kMainY, kMainW, kPanelBottom - kMainY, 12, th.panel);
         drawTopBar();
         if (v) {
+            beginAnim();
             int contentTop = kMainY + kTopBarH + 6;
             if (v->showHeader()) {
                 drawHeader(*v);
                 contentTop += v->chips().empty() ? 60 : 114;   // room for the focus ring below the chips
             }
             v->draw(*this, contentTop);
+            float s = m_frameScale;
+            SDL_Rect clipPx{(int)(kMainX * s), (int)((kMainY + kTopBarH) * s), (int)(kMainW * s), (int)((kPanelBottom - kMainY - kTopBarH) * s)};
+            endAnim(&clipPx);
         }
         drawPlayerBar();
         drawFooter();
@@ -1289,11 +1381,12 @@ void App::drawSidebar() {
         return;
     }
     int sel = m_sideSel - kListStart;
-    if (sideFocus && sel >= 0) {
+    if (sideFocus && sel >= 0 && !m_libTouchScroll) {
         float selY = (float)sel * kLibRowH;
         if (selY - m_libScroll > listH - kLibRowH) m_libScroll = selY - (listH - kLibRowH);
         if (selY < m_libScroll) m_libScroll = selY;
     }
+    m_libScroll = std::clamp(m_libScroll, 0.0f, (float)std::max(0, (int)entries.size() * kLibRowH - listH));
     SDL_Rect clip{kGap, listY, kSidebarW - 2 * kGap, listH};
     gfx.clip(&clip);
     for (int i = 0; i < (int)entries.size(); i++) {

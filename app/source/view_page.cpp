@@ -263,7 +263,35 @@ bool PageView::moveFocus(int dir) {
     return true;
 }
 
+bool PageView::scrollBy(App &, int x, int y, int dx, int dy) {
+    (void)x;
+    if (m_rows.empty()) return false;
+    if (dy) {
+        m_touchScroll = true;
+        m_scrollTarget -= dy;
+        m_scroll = m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, (float)std::max(0, m_totalH - m_viewH + 8));
+        return true;
+    }
+    // Horizontal: the carousel under the finger.
+    int ry = m_lastTop - (int)m_scroll;
+    for (auto &r : m_rows) {
+        if (y >= ry && y < ry + r.h) {
+            if (r.kind != Row::Cards || m_page.shelves[r.shelf].layout == ytm::ShelfLayout::Grid) return false;
+            float maxX = std::max(0.0f, (float)r.count * (kCardW + kCardGap) - kContentW);
+            r.scrollX = std::clamp(r.scrollX - dx, 0.0f, maxX);
+            r.freeX = true;
+            return true;
+        }
+        ry += r.h;
+    }
+    return false;
+}
+
 bool PageView::handleInput(App &app, const Input &in) {
+    if (in.down) {   // buttons: the view follows the focus again
+        m_touchScroll = false;
+        for (auto &r : m_rows) r.freeX = false;
+    }
     if (in.pressed(HidNpadButton_X)) { refresh(app); return true; }
     if (in.pressed(HidNpadButton_L)) { selectChip(app, m_chip - 1); return true; }
     if (in.pressed(HidNpadButton_R)) { selectChip(app, m_chip + 1); return true; }
@@ -334,7 +362,7 @@ void PageView::drawCards(App &app, Row &r, int x, int y, bool focused) {
     const auto &items = m_page.shelves[r.shelf].items;
     bool grid = m_page.shelves[r.shelf].layout == ytm::ShelfLayout::Grid;
     // horizontal scroll so the selected card stays visible
-    if (!grid) {
+    if (!grid && !r.freeX) {
         float selX = (float)r.sel * (kCardW + kCardGap);
         float visible = (float)kContentW - kCardW;
         if (selX - r.scrollX > visible) r.scrollX = selX - visible;
@@ -462,7 +490,10 @@ void PageView::draw(App &app, int top) {
         y += m_rows[i].h;
     }
     total = y;
-    if (m_focus >= 0) {
+    m_totalH = total;
+    m_viewH = viewH;
+    m_lastTop = top;
+    if (m_focus >= 0 && !m_touchScroll) {
         // include the shelf title above the focused row
         int titleAbove = (m_focus > 0 && m_rows[m_focus - 1].kind == Row::Title) ? kTitleH : 0;
         if (focusY - titleAbove < m_scrollTarget) m_scrollTarget = (float)(focusY - titleAbove);

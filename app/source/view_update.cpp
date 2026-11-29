@@ -15,6 +15,8 @@ public:
     std::string title() override { return T("update.available") + " " + m_rel->tag; }
     std::string subtitle() override { return "v" APP_VERSION_STR " \xE2\x86\x92 " + m_rel->tag; }
 
+    bool scrollBy(App &, int, int, int, int dy) override { m_scroll = std::max(0, m_scroll - dy); return dy != 0; }
+
     bool handleInput(App &app, const Input &in) override {
         if (in.repeat(HidNpadButton_AnyUp)) { m_scroll = std::max(0, m_scroll - 40); return true; }
         if (in.repeat(HidNpadButton_AnyDown)) { m_scroll += 40; return true; }

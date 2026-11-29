@@ -76,6 +76,7 @@ bool Config::load(const char *path) {
     autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
     highQuality = j.value("high_quality", highQuality);
+    animations  = j.value("animations", animations);
     downloadHighQuality = j.value("download_high_quality", downloadHighQuality);
     eqPreset    = j.value("eq_preset", eqPreset);
     spotifyClientId = j.value("spotify_client_id", spotifyClientId);
@@ -126,6 +127,7 @@ bool Config::save(const char *path) const {
     j["update_repo"] = updateRepo;
     j["auto_update_check"] = autoUpdateCheck;
     j["high_quality"] = highQuality;
+    j["animations"] = animations;
     j["download_high_quality"] = downloadHighQuality;
     j["eq_preset"] = eqPreset;
     j["spotify_client_id"] = spotifyClientId;

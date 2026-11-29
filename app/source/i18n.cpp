@@ -2,12 +2,21 @@
 #include <switch.h>
 #include <cstdio>
 #include <unordered_map>
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include "json.hpp"
 
 namespace i18n {
 
 namespace {
-std::unordered_map<std::string, std::string> g_strings, g_fallback;
+// Background loaders call T() while the user changes the language, and T()
+// returns references. So a loaded table is never changed or freed: load()
+// builds new ones and swaps the pointers (a few KB per switch).
+using Table = std::unordered_map<std::string, std::string>;
+std::mutex g_loadMtx;
+std::vector<std::unique_ptr<Table>> g_tables;     // keeps every table alive
+std::atomic<const Table *> g_strings{nullptr}, g_fallback{nullptr};
 std::string g_code = "en";
 
 bool readJson(const std::string &code, std::unordered_map<std::string, std::string> &out) {
@@ -53,19 +62,32 @@ const std::vector<Lang> &available() {
 }
 
 void load(const std::string &code) {
-    readJson("en", g_fallback);
+    std::lock_guard<std::mutex> lk(g_loadMtx);
+    if (!g_fallback.load()) {
+        auto fb = std::make_unique<Table>();
+        readJson("en", *fb);
+        g_fallback = fb.get();
+        g_tables.push_back(std::move(fb));
+    }
     std::string c = code == "auto" ? systemLanguage() : code;
-    if (!readJson(c, g_strings)) { c = "en"; g_strings = g_fallback; }
+    auto t = std::make_unique<Table>();
+    if (!readJson(c, *t)) { c = "en"; *t = *g_fallback.load(); }
+    g_strings = t.get();
+    g_tables.push_back(std::move(t));
     g_code = c;
 }
 
-std::string current() { return g_code; }
+std::string current() { std::lock_guard<std::mutex> lk(g_loadMtx); return g_code; }
 
 const std::string &tr(const std::string &key) {
-    auto it = g_strings.find(key);
-    if (it != g_strings.end()) return it->second;
-    it = g_fallback.find(key);
-    if (it != g_fallback.end()) return it->second;
+    if (const Table *t = g_strings.load()) {
+        auto it = t->find(key);
+        if (it != t->end()) return it->second;
+    }
+    if (const Table *f = g_fallback.load()) {
+        auto it = f->find(key);
+        if (it != f->end()) return it->second;
+    }
     return key;
 }
 

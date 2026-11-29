@@ -69,6 +69,10 @@ struct Input {
     u64  rstick = 0;     // right-stick flicks (area switching)
     bool tap = false;
     int  tx = 0, ty = 0;
+    // Touch drag (scrolling): movement since the last frame, already locked to
+    // one axis; sx/sy = where the finger went down. Also set while flinging.
+    bool drag = false;
+    int  dx = 0, dy = 0, sx = 0, sy = 0;
     bool pressed(u64 b) const { return down & b; }
     bool repeat(u64 b) const { return rep & b; }
 };
@@ -94,6 +98,8 @@ public:
     virtual bool fullscreen() { return false; }    // hides sidebar + top bar (player bar stays)
     virtual bool modal() { return false; }         // hides everything (setup wizard)
     virtual bool showHeader() { return true; }
+    // Touch drag / fling over the view: (x, y) where it started. True if it scrolled something.
+    virtual bool scrollBy(App &, int x, int y, int dx, int dy) { (void)x; (void)y; (void)dx; (void)dy; return false; }
 };
 
 using ViewPtr = std::shared_ptr<View>;
@@ -255,6 +261,11 @@ private:
     u64  m_repeatStart = 0, m_lastRepeat = 0, m_repeatHeld = 0;
     bool m_touchDown = false;
     int  m_touchX = 0, m_touchY = 0;
+    int  m_touchLastX = 0, m_touchLastY = 0;
+    int  m_dragAxis = 0;              // 0 = not dragging (yet), 1 = vertical, 2 = horizontal
+    float m_flingV = 0;               // fling speed after release (px / frame, unscaled)
+    int  m_flingAxis = 0, m_flingX = 0, m_flingY = 0;
+    float m_dragVel = 0;
 
     struct Hit { SDL_Rect r; std::function<void()> fn; };
     std::vector<Hit> m_hits, m_prevHits;
@@ -289,6 +300,13 @@ private:
     bool m_volumeDirty = false;
     u64  m_volumeChanged = 0;
     float m_frameScale = 1.0f;
+    bool  m_libTouchScroll = false;
+    // Page transitions
+    static constexpr float kTransMs = 220.0f;
+    u64   m_transStart = 0;
+    int   m_transDir = 0;              // 1 = forward (push), -1 = back (pop), 0 = section change
+    SDL_Texture *m_transRt = nullptr;
+    void  startTransition(int dir);   // sidebar list scrolled by touch: don't snap to the selection
 };
 
 u64 nowMs();

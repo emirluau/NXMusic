@@ -126,11 +126,32 @@ public:
     LibraryView()
         : PageView(T("nav.library"),
                    [](App &app, int chip) {
-                       if (!app.loggedIn) return loginRequired();
+                       // Playlists tab: the console's own playlists come first.
+                       ytm::Shelf own;
+                       own.title = T("library.own_playlists");
+                       own.layout = ytm::ShelfLayout::Grid;
+                       if (chip == 0)
+                           for (auto &pl : ytm::listLocalPlaylists()) {
+                               ytm::Item it;
+                               it.type = ytm::ItemType::Playlist;
+                               it.title = pl.name;
+                               it.subtitle = T("playlist.local");
+                               it.browseId = "lp:" + pl.id;
+                               it.thumb = app.playlistCover(pl.id);
+                               own.items.push_back(it);
+                           }
+                       if (!app.loggedIn) {
+                           if (own.items.empty()) return loginRequired();
+                           ytm::Page p;
+                           p.shelves.push_back(own);
+                           return p;
+                       }
                        static const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_videos", "FEmusic_liked_albums",
                                                    "FEmusic_library_corpus_track_artists", "FEmusic_history",
                                                    "FEmusic_library_non_music_audio_list"};
-                       return app.yt.browse(ids[chip < 6 ? chip : 0]);
+                       ytm::Page p = app.yt.browse(ids[chip < 6 ? chip : 0]);
+                       if (!own.items.empty() && p.ok()) p.shelves.insert(p.shelves.begin(), own);
+                       return p;
                    },
                    {T("library.playlists"), T("library.songs"), T("library.albums"), T("library.artists"), T("library.history"),
                     T("library.podcasts")}) {}

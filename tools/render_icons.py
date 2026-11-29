@@ -15,7 +15,7 @@ SIZE = 96
 ICONS = """house search library settings play pause skip-back skip-forward shuffle repeat repeat-1 heart plus
 download folder music list-music mic-vocal volume-2 volume-x maximize-2 minimize-2 chevron-left chevron-right
 battery-full wifi user check globe palette qr-code cookie upload smartphone x ellipsis radio disc-3 sun moon
-trash-2 refresh-cw languages circle-user hard-drive list-plus list-ordered log-out sliders-horizontal""".split()
+trash-2 refresh-cw languages circle-user hard-drive list-plus list-ordered log-out sliders-horizontal pencil""".split()
 FILLED = {"play", "pause", "skip-back", "skip-forward", "heart"}   # also rendered as <name>-fill
 
 def render(svg: str, out: str, w: int, h: int):

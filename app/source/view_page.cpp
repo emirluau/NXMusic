@@ -5,6 +5,7 @@
 namespace {
 constexpr int kCardW = 168, kCardGap = 14, kCardH = 236;
 constexpr int kTileCols = 3, kTileH = 64, kTileGap = 12, kTileMax = 9;
+const std::string kEditButton = "\x01edit";
 constexpr int kTrackH = 66, kTitleH = 46, kHeaderH = 220;
 constexpr int kGridCols = 5;
 const char *kBullet = " \xE2\x80\xA2 ";
@@ -221,6 +222,7 @@ std::vector<std::string> PageView::headerButtons() {
     for (auto &s : m_page.shelves) for (auto &it : s.items) if (!it.videoId.empty() && it.localPath.empty()) anyStream = true;
     if (anyStream) b.push_back(T("action.download_all"));
     if (!m_page.playlistId.empty()) b.push_back(T("action.radio"));
+    if (onEdit) b.push_back(kEditButton);
     return b;
 }
 
@@ -231,6 +233,7 @@ void PageView::activate(App &app, bool menu) {
         auto btns = headerButtons();
         if (r.sel >= (int)btns.size()) return;
         const std::string &b = btns[r.sel];
+        if (b == kEditButton) { onEdit(app); return; }
         auto items = allPlayable();
         if (b == T("action.play")) app.playItems(items, 0, false);
         else if (b == T("action.shuffle")) app.playItems(items, 0, true);
@@ -352,6 +355,15 @@ void PageView::drawHeaderRow(App &app, const Row &r, int x, int y, bool focused)
     auto btns = headerButtons();
     int bx = tx, by = y + 140;
     for (int i = 0; i < (int)btns.size(); i++) {
+        if (btns[i] == kEditButton) {   // round pencil button: edit the playlist
+            g.circle(bx + 24, by + 24, 24, th.chip);
+            g.icon(Gfx::Icon::Pencil, bx + 12, by + 12, 24, th.chipText);
+            if (focused && r.sel == i) app.drawFocus(bx, by, 48, 48, 24);
+            int idx = i;
+            app.hit(bx, by, 48, 48, [this, &app, idx] { m_focus = 0; m_rows[0].sel = idx; activate(app, false); });
+            bx += 62;
+            continue;
+        }
         int w = g.measure(btns[i], 20) + 44;
         bool primary = i == 0;
         g.rrect(bx, by, w, 48, 24, primary ? th.accent : th.chip);

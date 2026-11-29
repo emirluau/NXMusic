@@ -416,7 +416,20 @@ std::vector<ytm::Item> App::libraryEntries() {
         it.browseId = id;
         e.push_back(it);
     };
+    auto localPls = [&] {
+        for (auto &pl : m_localPls) {
+            ytm::Item it;
+            it.type = ytm::ItemType::Playlist;
+            it.title = pl.name;
+            it.subtitle = T("playlist.local");
+            it.browseId = "lp:" + pl.id;
+            it.thumb = playlistCover(pl.id);
+            e.push_back(it);
+        }
+    };
+    if (m_libChip == 0) localPls();   // own playlists sit next to the YouTube Music ones
     if (m_libChip < 3 && !loggedIn) { special(T("library.signin"), T("library.signin_sub"), "nx:signin"); return e; }
+    if (m_libChip == 0) { auto yt = m_libItems; e.insert(e.end(), yt.begin(), yt.end()); return e; }
     if (m_libChip == 3 && !spotifyLoggedIn) { special(T("spotify.login"), T("library.spotify_sub"), "nx:spotify"); return e; }
     if (m_libChip == 4) {
         special(T("offline.downloads"), T("library.downloads_sub"), "nx:offline0");
@@ -1041,11 +1054,13 @@ void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context,
 // Cover for a playlist on the SD card: a 2x2 collage of its first distinct
 // song covers ("collage:a|b|c|d", drawn by Gfx::image). Cached per id.
 std::string App::playlistCover(const std::string &id) {
+    std::lock_guard<std::mutex> lk(m_plCoverMtx);   // also called from page loaders (worker threads)
     auto it = m_plCovers.find(id);
     if (it != m_plCovers.end()) return it->second;
     std::string out;
     ytm::LocalPlaylist pl;
-    if (ytm::loadLocalPlaylist(id, pl)) {
+    if (ytm::loadLocalPlaylist(id, pl) && !pl.cover.empty()) out = pl.cover;
+    else if (!pl.id.empty()) {
         std::vector<std::string> th;
         for (auto &s : pl.items) {
             if (s.thumb.empty() || std::find(th.begin(), th.end(), s.thumb) != th.end()) continue;
@@ -1061,7 +1076,7 @@ std::string App::playlistCover(const std::string &id) {
 
 void App::localPlaylistsChanged() {
     m_localPls = ytm::listLocalPlaylists();
-    m_plCovers.clear();
+    { std::lock_guard<std::mutex> lk(m_plCoverMtx); m_plCovers.clear(); }
     exportOverlayLibrary();
 }
 
@@ -1117,7 +1132,7 @@ void App::addToPlaylistMenu(const ytm::Item &item) {
         opts.push_back({name, [this, id, name, item] {
             ytm::Item it = item;
             it.params.clear();
-            if (ytm::addToLocalPlaylist(id, it)) { toast(i18n::trf("playlist.added", name)); m_plCovers.erase(id); }
+            if (ytm::addToLocalPlaylist(id, it)) { toast(i18n::trf("playlist.added", name)); std::lock_guard<std::mutex> lk(m_plCoverMtx); m_plCovers.erase(id); }
             else toast(T("toast.failed"));
         }});
     }
@@ -1757,7 +1772,6 @@ void App::drawFooter() {
             hit(x + w / 2, kFooterY - 4, w - w / 2, 34, [this] { m_injDown = HidNpadButton_R; });
             return;
         }
-        if (glyph == "LS") { hit(x, kFooterY - 4, w, 34, [this] { m_injDown = HidNpadButton_StickL; }); return; }
         if (glyph == "RS") { hit(x, kFooterY - 4, w, 34, [this] { m_injRstick = HidNpadButton_StickRRight; }); return; }
         u64 m = mask(glyph);
         if (m) hit(x, kFooterY - 4, w, 34, [this, m] { m_injDown = m; });

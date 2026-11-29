@@ -39,9 +39,9 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 **Library**
 - Your YouTube Music playlists, albums and artists.
 - Your Spotify playlists and liked songs. They play from YouTube Music, and every match is remembered, so a song is only looked up once.
-- Your own playlists, saved on the SD card. Import and export them as M3U files (`sdmc:/music/playlists`).
+- Your own playlists, saved on the SD card. They also appear under **Library → Playlists**. Import and export them as M3U files (`sdmc:/music/playlists`).
+- Edit a playlist with the ✎ button on its page: name, description, cover and song order.
 - Share a song: a QR code opens it in YouTube Music on your phone.
-- Lyric cards: save a few lines of lyrics with the cover as an image.
 - Playlists on the SD card get a cover made from their first four songs.
 - A ♥ button that adds the current song to **Favorites**. When you are signed in to YouTube Music it also likes the song there.
 
@@ -153,11 +153,6 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | **X** | Shuffle on / off. |
 | Right stick ← / → | Change the visualizer. |
 | Tap a lyric line | Jump to that part of the song. |
-| Click the left stick (**LS**) | Make a lyric card from the current line. |
-
-**Lyric card**
-
-Use ↑ / ↓ to pick the first line, **L** / **R** for how many lines to show (1–4), **Y** to change the background (cover colour, accent colour or dark) and **X** to save it as a PNG in `sdmc:/music/lyric_cards`.
 
 **Queue (press Y in the player)**
 

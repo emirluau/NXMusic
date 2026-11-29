@@ -73,13 +73,13 @@ ViewPtr makeSpotifyView() { return std::make_shared<SpotifyView>(); }
 // Playlist on the SD card. Songs carry "lp:<id>#<index>" in params so the
 // item menu can remove them.
 ViewPtr makeLocalPlaylistView(const std::string &title, const std::string &id) {
-    return std::make_shared<PageView>(title, [id, title](App &app, int) {
+    auto v = std::make_shared<PageView>(title, [id, title](App &app, int) {
         ytm::Page p;
-        p.title = title;
-        p.subtitle = T("playlist.local");
-        p.thumb = app.playlistCover(id);
         ytm::LocalPlaylist pl;
         if (!ytm::loadLocalPlaylist(id, pl)) { p.error = T("toast.failed"); return p; }
+        p.title = pl.name.empty() ? title : pl.name;
+        p.subtitle = pl.description.empty() ? T("playlist.local") : pl.description;
+        p.thumb = app.playlistCover(id);
         ytm::Shelf sh;
         sh.layout = ytm::ShelfLayout::List;
         for (size_t i = 0; i < pl.items.size(); i++) {
@@ -91,6 +91,9 @@ ViewPtr makeLocalPlaylistView(const std::string &title, const std::string &id) {
         else p.shelves.push_back(std::move(sh));
         return p;
     }, std::vector<std::string>{}, true);
+    v->localLoader = true;
+    v->onEdit = [id](App &app) { app.push(makePlaylistEditView(id)); };
+    return v;
 }
 
 ViewPtr makeSpotifyPlaylistView(const std::string &title, const std::string &id) {

@@ -474,7 +474,7 @@ void Gfx::icon(Icon i, int x, int y, int s, Color c) {
         "heart", "plus", "list-music", "heart-fill", "mic-vocal", "volume-2", "volume-x", "maximize-2", "minimize-2",
         "chevron-left", "chevron-right", "user", "check", "globe", "palette", "qr-code", "cookie", "upload",
         "smartphone", "x", "ellipsis", "radio", "sun", "moon", "trash-2", "refresh-cw", "languages", "circle-user",
-        "hard-drive", "list-plus", "list-ordered", "log-out", "sliders-horizontal", "play",
+        "hard-drive", "list-plus", "list-ordered", "log-out", "sliders-horizontal", "play", "pencil",
     };
     size_t idx = (size_t)i;
     if (idx >= sizeof(names) / sizeof(names[0])) return;

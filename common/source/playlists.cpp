@@ -86,6 +86,8 @@ bool loadLocalPlaylist(const std::string &id, LocalPlaylist &out) {
     if (!j.is_object()) return false;
     out.id = id;
     out.name = j.value("name", id);
+    out.description = j.value("description", "");
+    out.cover = j.value("cover", "");
     out.items.clear();
     if (j.contains("tracks") && j["tracks"].is_array())
         for (auto &t : j["tracks"]) if (t.is_object()) out.items.push_back(itemFromJson(t));
@@ -98,6 +100,8 @@ bool saveLocalPlaylist(const LocalPlaylist &pl) {
     mkdir(kPlaylistDir, 0777);
     json j;
     j["name"] = pl.name;
+    if (!pl.description.empty()) j["description"] = pl.description;
+    if (!pl.cover.empty()) j["cover"] = pl.cover;
     j["tracks"] = json::array();
     for (auto &i : pl.items) j["tracks"].push_back(itemToJson(i));
     std::string body = j.dump();

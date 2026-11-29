@@ -67,7 +67,7 @@ public:
                       Download, Folder, Music, Settings, NowPlaying, Heart, Plus, Playlist,
                       HeartFill, Mic, Volume, VolumeMute, Maximize, Minimize, ChevronLeft, ChevronRight, User,
                       Check, Globe, Palette, QrCode, Cookie, Upload, Phone, Close, More, Radio, Sun, Moon, Trash,
-                      Refresh, Languages, Account, Drive, ListPlus, Queue, LogOut, Sliders, PlayOutline };
+                      Refresh, Languages, Account, Drive, ListPlus, Queue, LogOut, Sliders, PlayOutline, Pencil };
     void icon(Icon i, int x, int y, int size, Color c);
 
     // Vertical gradient.

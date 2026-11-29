@@ -40,7 +40,6 @@ public:
         if (m_showQueue) return {{GLYPH_X, T("hint.shuffle")}, {GLYPH_Y, T("player.lyrics")}, {GLYPH_A, T("queue.options")}};
         std::vector<std::pair<std::string, std::string>> h = {{"RS", T("hint.visualizer")}, {GLYPH_L GLYPH_R, T("hint.seek")}, {GLYPH_X, T("hint.shuffle")},
                 {GLYPH_Y, T("hint.queue")}, {GLYPH_A, T("hint.play_pause")}};
-        if (m_hasLyrics) h.insert(h.begin(), {"LS", T("hint.lyric_card")});
         return h;
     }
 
@@ -98,11 +97,6 @@ public:
             if (in.pressed(HidNpadButton_A) || in.pressed(HidNpadButton_B) || in.pressed(HidNpadButton_Y)) m_moving = -1;
             return true;
         }
-        if (in.pressed(HidNpadButton_StickL) && !m_showQueue && m_hasLyrics) {   // lyric card from the current line
-            int cur = lyricLineAt(app.lyrics, (uint32_t)std::max<int64_t>(0, (int64_t)s.position_ms - app.cfg.lyricOffsetMs));
-            app.push(makeLyricCardView(std::max(0, cur)));
-            return true;
-        }
         if (in.pressed(HidNpadButton_Y)) {
             m_showQueue = !m_showQueue;
             m_queueSel = std::max(0, s.queue_index);
@@ -142,7 +136,6 @@ public:
         // Backdrop + visualizer (see visualizer.cpp).
         // No lyrics to show: the cover moves to the middle (animated).
         bool centred = !m_showQueue && (!has || (!app.lyricsLoading && (app.lyrics.lines.empty() || app.lyrics.instrumental)));
-        m_hasLyrics = has && !app.lyrics.lines.empty() && !app.lyrics.instrumental;
         int artS = std::max(200, std::min(400, kAreaH - 224));
         float targetX = centred ? (kScreenW - artS) / 2.0f : (float)std::max(40, (kLyricX - artS) / 2 + 30);
         m_artX += (targetX - m_artX) * 0.15f;
@@ -351,7 +344,6 @@ private:
         if (m_queue.empty()) g.text(T("player.queue_empty"), kLyricX, 260, 22, th.textDim, kLyricW);
     }
 
-    bool  m_hasLyrics = false;
     bool  m_showQueue = false;
     int   m_queueSel = 0;
     int   m_moving = -1;

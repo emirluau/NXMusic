@@ -252,7 +252,8 @@ private:
     int  m_libChip = 0;
     std::vector<ytm::Item> m_libItems;
     std::vector<ytm::LocalPlaylist> m_localPls;
-    std::unordered_map<std::string, std::string> m_plCovers;   // playlist id -> cover / collage
+    std::unordered_map<std::string, std::string> m_plCovers;
+    std::mutex m_plCoverMtx;   // playlist id -> cover / collage
     bool m_libLoading = false;
     unsigned m_libGen = 0;
     float m_libScroll = 0;

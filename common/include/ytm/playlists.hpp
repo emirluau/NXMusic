@@ -15,6 +15,8 @@ constexpr const char *kFavoritesId = "favorites";        // liked songs (heart b
 
 struct LocalPlaylist {
     std::string id, name;
+    std::string description;   // optional, shown under the title
+    std::string cover;         // chosen cover (image URL / path); empty = automatic collage
     std::vector<Item> items;
 };
 

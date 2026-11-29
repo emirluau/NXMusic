@@ -30,7 +30,8 @@ public:
     bool autoRefresh = false;          // offline view: refresh while downloads run
     bool localLoader = false;          // loader only reads the SD card (own worker thread)
     std::string emptyText;
-    std::function<void(App &)> onSearch;   // search view: called on ZR / A on empty page
+    std::function<void(App &)> onSearch;
+    std::function<void(App &)> onEdit;     // shows a pencil button in the header (local playlists)   // search view: called on ZR / A on empty page
 
 protected:
     struct Row {
@@ -82,13 +83,13 @@ ViewPtr makeOfflineView();
 ViewPtr makeSpotifyView();
 ViewPtr makeSpotifyPlaylistView(const std::string &title, const std::string &id);
 ViewPtr makeLocalPlaylistView(const std::string &title, const std::string &id);
+ViewPtr makePlaylistEditView(const std::string &id);
 ViewPtr makeSetupView(bool accountsOnly);
 ViewPtr makeSpotifyPhoneView();
 ViewPtr makeLocalCategoryView(const std::string &title, const std::string &kind);
 ViewPtr makeLocalGroupView(const std::string &title, const std::string &kind, const std::string &key);
 ViewPtr makeBrowseView(const std::string &title, const std::string &browseId, const std::string &params = "");
 ViewPtr makeNowPlayingView();
-ViewPtr makeLyricCardView(int startLine);
 ViewPtr makeSettingsView();
 ViewPtr makeEqView();
 namespace updater { struct Release; }

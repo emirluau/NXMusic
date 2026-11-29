@@ -1285,8 +1285,9 @@ bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const 
         SDL_SetTextureColorMod(src, 64, 64, 64);
         SDL_SetTextureAlphaMod(src, 64);
         for (int k = 0; k < 4; k++) {
-            // Edge taps are clamped so the borders get full weight too.
-            SDL_FRect r{ox[k] * off, oy[k] * off, (float)w, (float)h};
+            // Each tap is stretched by `off` on every side, so after the shift it
+            // still covers the whole target (no dark, under-weighted borders).
+            SDL_FRect r{ox[k] * off - off, oy[k] * off - off, w + 2 * off, h + 2 * off};
             SDL_RenderCopyF(m_renderer, src, nullptr, &r);
         }
         SDL_SetTextureColorMod(src, 255, 255, 255);

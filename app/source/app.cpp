@@ -1268,19 +1268,29 @@ bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const 
     };
     // Draw `src` into the current target as the average of four diagonal
     // sub-pixel taps (a tent filter), so every step blurs instead of just scaling.
+    // Each tap adds a quarter of the source (rgb and alpha) onto a cleared target,
+    // so transparent glow layers and opaque wallpapers both average exactly.
+    static const SDL_BlendMode kSum = SDL_ComposeCustomBlendMode(
+        SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD,
+        SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
     auto blurCopy = [&](SDL_Texture *src, SDL_Texture *dstTex, float off) {
         int w, h;
         SDL_QueryTexture(dstTex, nullptr, nullptr, &w, &h);
         target(dstTex);
+        SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 0);
+        SDL_RenderClear(m_renderer);
         static const float ox[4] = {-1, 1, -1, 1}, oy[4] = {-1, -1, 1, 1};
-        static const uint8_t alpha[4] = {255, 128, 85, 64};   // running average of 4 copies
+        SDL_SetTextureBlendMode(src, kSum);
+        SDL_SetTextureColorMod(src, 64, 64, 64);
+        SDL_SetTextureAlphaMod(src, 64);
         for (int k = 0; k < 4; k++) {
-            SDL_SetTextureBlendMode(src, k ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
-            SDL_SetTextureAlphaMod(src, alpha[k]);
+            // Edge taps are clamped so the borders get full weight too.
             SDL_FRect r{ox[k] * off, oy[k] * off, (float)w, (float)h};
             SDL_RenderCopyF(m_renderer, src, nullptr, &r);
         }
+        SDL_SetTextureColorMod(src, 255, 255, 255);
         SDL_SetTextureAlphaMod(src, 255);
+        SDL_SetTextureBlendMode(src, SDL_BLENDMODE_NONE);
     };
     target(m_blur[0]);
     SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, additive ? 0 : 255);

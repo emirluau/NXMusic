@@ -538,5 +538,21 @@
   "settings.channel_nightly": "Nightly",
   "error.slow": "Bu çok uzun sürüyor. Bağlantını kontrol edip tekrar dene.",
   "error.timeout": "Sunucu zamanında yanıt vermedi.",
-  "error.unknown": "Bir şeyler ters gitti."
+  "error.unknown": "Bir şeyler ters gitti.",
+  "settings.preset": "Tema preseti",
+  "settings.desc.preset": "← → kayıtlı görünümler arasında geçer. A mevcut görünümü kaydeder ya da birini siler.",
+  "settings.open": "Aç",
+  "preset.none": "Yok",
+  "preset.custom": "Özel",
+  "preset.none_saved": "Henüz preset yok. Mevcut görünümü kaydetmek için A'ya bas.",
+  "preset.skipped": "\"{}\" atlandı:",
+  "preset.applied": "\"{}\" preseti uygulandı",
+  "preset.save": "Mevcut görünümü preset olarak kaydet",
+  "preset.name": "Preset adı",
+  "preset.saved": "\"{}\" preseti kaydedildi",
+  "preset.delete": "\"{}\" presetini sil",
+  "preset.deleted": "\"{}\" preseti silindi",
+  "preset.bad_theme": "tema bulunamadı.",
+  "preset.bad_accent": "vurgu rengi bulunamadı.",
+  "preset.missing_bg": "{} arka planı bulunamadı."
 }

@@ -538,5 +538,21 @@
   "settings.channel_nightly": "Nightly",
   "error.slow": "This is taking too long. Check your connection and try again.",
   "error.timeout": "The server did not answer in time.",
-  "error.unknown": "Something went wrong."
+  "error.unknown": "Something went wrong.",
+  "settings.preset": "Theme preset",
+  "settings.desc.preset": "← → switches between saved looks. A saves the current look or deletes one.",
+  "settings.open": "Open",
+  "preset.none": "None",
+  "preset.custom": "Custom",
+  "preset.none_saved": "No presets yet. Press A to save the current look.",
+  "preset.skipped": "Skipped \"{}\":",
+  "preset.applied": "Preset \"{}\" applied",
+  "preset.save": "Save current look as preset",
+  "preset.name": "Preset name",
+  "preset.saved": "Preset \"{}\" saved",
+  "preset.delete": "Delete \"{}\"",
+  "preset.deleted": "Preset \"{}\" deleted",
+  "preset.bad_theme": "unknown theme.",
+  "preset.bad_accent": "unknown accent colour.",
+  "preset.missing_bg": "background {} is missing."
 }

@@ -1587,8 +1587,9 @@ void App::drawTopBar() {
     // right side: account, settings, now playing, status
     int ax = kMainX + kMainW - 52;
     gfx.circle(ax + 18, y + 20, 18, th.surface);
-    if (!accountPhoto.empty()) gfx.imageRound(accountPhoto, ax + 18, y + 20, 16, th.surface);
-    else gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
+    // Until the picture has loaded (or if it fails), show the account icon.
+    if (accountPhoto.empty() || !gfx.imageRound(accountPhoto, ax + 18, y + 20, 16, th.surface))
+        gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
     item(ax, y + 2, 36, 36, TopAccount);
     int gx = ax - 48;
     gfx.icon(Gfx::Icon::Settings, gx + 6, y + 8, 24, m_section == SecSettings ? th.accent : th.textDim);

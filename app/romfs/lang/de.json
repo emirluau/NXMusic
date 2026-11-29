@@ -538,5 +538,21 @@
   "viz.v.white": "Weiß",
   "viz.video": "Musikvideo",
   "viz.wallpaper": "Design-Hintergrund",
-  "viz.wave": "Wellen"
+  "viz.wave": "Wellen",
+  "settings.preset": "Design-Preset",
+  "settings.desc.preset": "← → wechselt zwischen gespeicherten Looks. A speichert den aktuellen Look oder löscht einen.",
+  "settings.open": "Öffnen",
+  "preset.none": "Keins",
+  "preset.custom": "Eigenes",
+  "preset.none_saved": "Noch keine Presets. Drücke A, um den aktuellen Look zu speichern.",
+  "preset.skipped": "„{}“ übersprungen:",
+  "preset.applied": "Preset „{}“ angewendet",
+  "preset.save": "Aktuellen Look als Preset speichern",
+  "preset.name": "Name des Presets",
+  "preset.saved": "Preset „{}“ gespeichert",
+  "preset.delete": "„{}“ löschen",
+  "preset.deleted": "Preset „{}“ gelöscht",
+  "preset.bad_theme": "unbekanntes Design.",
+  "preset.bad_accent": "unbekannte Akzentfarbe.",
+  "preset.missing_bg": "Hintergrund {} fehlt."
 }

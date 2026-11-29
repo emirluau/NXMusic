@@ -538,5 +538,21 @@
   "viz.v.white": "Blanco",
   "viz.video": "Videoclip",
   "viz.wallpaper": "Fondo del tema",
-  "viz.wave": "Ondas"
+  "viz.wave": "Ondas",
+  "settings.preset": "Preajuste de tema",
+  "settings.desc.preset": "← → cambia entre los estilos guardados. A guarda el estilo actual o borra uno.",
+  "settings.open": "Abrir",
+  "preset.none": "Ninguno",
+  "preset.custom": "Personalizado",
+  "preset.none_saved": "Aún no hay preajustes. Pulsa A para guardar el estilo actual.",
+  "preset.skipped": "Se omitió \"{}\":",
+  "preset.applied": "Preajuste \"{}\" aplicado",
+  "preset.save": "Guardar el estilo actual como preajuste",
+  "preset.name": "Nombre del preajuste",
+  "preset.saved": "Preajuste \"{}\" guardado",
+  "preset.delete": "Borrar \"{}\"",
+  "preset.deleted": "Preajuste \"{}\" borrado",
+  "preset.bad_theme": "tema desconocido.",
+  "preset.bad_accent": "color de acento desconocido.",
+  "preset.missing_bg": "falta el fondo {}."
 }

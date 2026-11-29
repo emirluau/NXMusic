@@ -21,6 +21,7 @@ struct Config {
     std::string language = "en";       // en (default), tr, de, es, or "auto" = console language
     std::string theme    = "dark";     // dark, light, oled
     std::string accent   = "red";      // red (default), green, blue, purple, orange, pink, cyan
+    std::string themePreset;           // name of the last applied theme preset
     std::string background;            // file name in kBackgroundDir, empty = none
     int         backgroundDim = 50;    // 0..90 %, darkening over the background
     int         backgroundBlur = 0;    // 0 (off) .. 5

@@ -197,20 +197,20 @@ private:
                     : li < cur ? th.text.withAlpha(150) : th.text.withAlpha(90);
             bool now = ly.synced && li == cur;
             if (now && !th.light) {
-                // Soft halo: a wide, faint blur plus a tighter one, added
-                // behind the line (no bold, white-ish like the text).
+                // White halo added behind the line being sung (no bold).
                 std::string line = m_wrapped[k].second;
-                Color gc = Color{(uint8_t)((th.text.r + th.accent.r) / 2), (uint8_t)((th.text.g + th.accent.g) / 2),
-                                 (uint8_t)((th.text.b + th.accent.b) / 2), 255};   // tinted, like the reference
+                Color gc{255, 255, 255, 255};   // white glow
                 g.clip(nullptr);
-                // One soft, faint halo behind the line: wide blur, dimmed, so
-                // the white text on top stays crisp and readable.
-                app.drawBlurred(3, [&](int w, int) {
-                    float k2 = w / (float)kScreenW;          // blur target is smaller than the screen
-                    SDL_RenderSetScale(app.renderer(), k2, k2);
-                    g.text(line, cx, y, kLyricSize, gc.withAlpha(190), kLyricW + 40);
-                    return true;
-                }, nullptr, true);
+                // A single wide blur is too faint to see and stacked tight
+                // blurs wash the text out: two wide layers + one medium one.
+                const int levels[] = {3, 3, 2};
+                for (int lv : levels)
+                    app.drawBlurred(lv, [&](int w, int) {
+                        float k2 = w / (float)kScreenW;      // blur target is smaller than the screen
+                        SDL_RenderSetScale(app.renderer(), k2, k2);
+                        g.text(line, cx, y, kLyricSize, gc, kLyricW + 40);
+                        return true;
+                    }, nullptr, true);
                 g.clip(&clip);
             }
             g.text(m_wrapped[k].second, cx, y, kLyricSize, c, kLyricW + 40);

@@ -691,7 +691,15 @@ void App::exportOverlayLibrary() {
             }
         }
         for (auto &pl : local) out += "L\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(pl.name) + "\n";
-        if (spot) {
+        // Spotify playlists are copied at most every 6 hours: each one costs
+        // several API calls and Spotify answers bursts with HTTP 429.
+        static std::mutex spMtx;
+        static std::string spLines;
+        static int64_t spAt = 0;
+        bool spFresh;
+        { std::lock_guard<std::mutex> lk(spMtx); spFresh = !spLines.empty() && time(nullptr) - spAt < 6 * 3600; if (spFresh) out += spLines; }
+        if (spot && !spFresh) {
+            std::string lines;
             ytm::Page lib = sp.library();
             int n = 0;
             for (auto &s : lib.shelves)
@@ -706,9 +714,11 @@ void App::exportOverlayLibrary() {
                     pl.name = i.title;
                     for (auto &ts : tp.shelves) for (auto &ti : ts.items) if (ti.playable()) { matcher.cached(ti); pl.items.push_back(ti); }
                     if (pl.items.empty() || !ytm::saveLocalPlaylist(pl)) continue;
-                    out += "S\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(i.title) + "\n";
+                    lines += "S\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(i.title) + "\n";
                     n++;
                 }
+            out += lines;
+            if (lib.error.empty()) { std::lock_guard<std::mutex> lk(spMtx); spLines = lines; spAt = time(nullptr); }
         }
         std::string tmp = std::string(ytm::kOverlayLibFile) + ".tmp";
         if (FILE *f = fopen(tmp.c_str(), "wb")) {

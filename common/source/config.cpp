@@ -71,6 +71,9 @@ bool Config::load(const char *path) {
     speed       = j.value("speed", speed);
     crossfadeSec = j.value("crossfade_s", crossfadeSec);
     normalize   = j.value("normalize", normalize);
+    effect      = j.value("effect", effect);
+    effectAmount = j.value("effect_amount", effectAmount);
+    pitchSemitones = j.value("pitch_semitones", pitchSemitones);
     smartShuffle = j.value("smart_shuffle", smartShuffle);
     updateRepo  = j.value("update_repo", updateRepo);
     autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
@@ -123,6 +126,9 @@ bool Config::save(const char *path) const {
     j["speed"] = speed;
     j["crossfade_s"] = crossfadeSec;
     j["normalize"] = normalize;
+    j["effect"] = effect;
+    j["effect_amount"] = effectAmount;
+    j["pitch_semitones"] = pitchSemitones;
     j["smart_shuffle"] = smartShuffle;
     j["update_repo"] = updateRepo;
     j["auto_update_check"] = autoUpdateCheck;

@@ -97,6 +97,7 @@ Result ytmcJumpTo(u32 index) { return cmdU32(YtmCmd_JumpTo, index); }
 Result ytmcSetShuffle(bool on) { return cmdU32(YtmCmd_SetShuffle, on ? 1 : 0); }
 Result ytmcSetRepeat(u32 mode) { return cmdU32(YtmCmd_SetRepeat, mode); }
 Result ytmcSetSleepTimer(u32 minutes) { return cmdU32(YtmCmd_SetSleepTimer, minutes); }
+Result ytmcSetEffect(u32 index) { return cmdU32(YtmCmd_SetEffect, index); }
 Result ytmcSetLiked(bool liked) { return cmdU32(YtmCmd_SetLiked, liked ? 1 : 0); }
 Result ytmcSetSpeed(float speed) { CHECK(); return serviceDispatchIn(&g_srv, YtmCmd_SetSpeed, speed); }
 Result ytmcRemoveFromQueue(u32 index) { CHECK(); YtmQueueEdit e = {0, index, 0}; return serviceDispatchIn(&g_srv, YtmCmd_EditQueue, e); }

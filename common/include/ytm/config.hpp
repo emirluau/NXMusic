@@ -40,6 +40,9 @@ struct Config {
     float       volume   = 1.0f;
     float       speed    = 1.0f;       // playback speed 0.5..2.0 (pitch kept)
     int         crossfadeSec = 0;
+    std::string effect = "off";       // sound effect id (ytm/effects.hpp)
+    int         effectAmount = 100;    // 0..100 % wet
+    int         pitchSemitones = 3;    // "pitch" effect: -12..+12
     bool        normalize = true;      // even out loudness between songs (YouTube loudness data)
     bool        smartShuffle = true;   // shuffle without the same artist twice in a row      // 0 = off, 1..12 s overlap between songs
     bool        highQuality = true;    // opus ~160k vs ~64k

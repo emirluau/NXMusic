@@ -40,6 +40,7 @@ typedef enum {
     YtmCmd_SetSpeed     = 23,  // in raw: float 0.5..2.0
     YtmCmd_SetLiked     = 24,  // in raw: u32 (1 = like current song, 0 = unlike)
     YtmCmd_EditQueue    = 25,  // in raw: YtmQueueEdit
+    YtmCmd_SetEffect    = 26,  // in raw: u32 index into ytm::kEffects
     YtmCmd_Shutdown     = 99,
 } YtmCmd;
 
@@ -113,6 +114,7 @@ typedef struct {
     u32      sleep_left_s;   // sleep timer: seconds until playback stops (0 = off)
     float    speed;          // playback speed (1 = normal)
     u32      liked;          // current song is in Favorites
+    u32      effect;         // sound effect: index into ytm::kEffects (0 = off)
 } YtmStatus;
 
 #ifdef __cplusplus

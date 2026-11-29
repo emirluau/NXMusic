@@ -2,6 +2,7 @@
 #define TESLA_INIT_IMPL
 #include <tesla.hpp>
 #include "placeholder_cover.h"
+#include "ytm/effects.hpp"
 #include <cstdio>
 #include <string>
 #include "ytm/client.h"
@@ -45,6 +46,13 @@ void loadAccent() {
     else if (acc == "orange") c = 0xFF8A2B; else if (acc == "pink") c = 0xFF5FA2; else if (acc == "cyan") c = 0x00C3E3;
     g_accent = toTsl(c);
     tsl::style::color::ColorHighlight = g_accent;
+}
+
+const char *fxName(u32 i) {
+    static const char *names[] = {"Off", "Lo-fi", "Reverb", "Delay", "Pitch", "Chorus", "Deep", "Chipmunk", "Robot",
+                                  "Auto-tune", "8D audio", "Vaporwave", "Telephone", "Underwater", "Karaoke"};
+    static_assert(sizeof(names) / sizeof(names[0]) == ytm::kEffectCount, "effect names");
+    return names[i < (u32)ytm::kEffectCount ? i : 0];
 }
 
 // Cover art (64x64 RGBA), refreshed when the track's thumbnail changes.
@@ -362,6 +370,18 @@ public:
         });
         list->addItem(m_eq);
 
+        m_fx = new tsl::elm::ListItem("Sound effect");
+        m_fx->setValue(fxName(g_status.effect));
+        m_fx->setClickListener([this](u64 k) {
+            if (!(k & (HidNpadButton_A | HidNpadButton_Y))) return false;
+            u32 i = (g_status.effect + ((k & HidNpadButton_Y) ? ytm::kEffectCount - 1 : 1)) % ytm::kEffectCount;   // Y: back
+            ytmcSetEffect(i);
+            g_status.effect = i;
+            m_fx->setValue(fxName(i));
+            return true;
+        });
+        list->addItem(m_fx);
+
         m_sleep = new tsl::elm::ListItem("Sleep timer");
         m_sleep->setValue(sleepText(g_status.sleep_left_s));
         m_sleep->setClickListener([this](u64 k) {
@@ -444,6 +464,7 @@ private:
     tsl::elm::ToggleListItem *m_shuffle = nullptr;
     tsl::elm::ListItem *m_repeat = nullptr;
     tsl::elm::ListItem *m_eq = nullptr;
+    tsl::elm::ListItem *m_fx = nullptr;
     u32 m_tick = 0;
 };
 

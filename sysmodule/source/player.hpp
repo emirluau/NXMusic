@@ -47,6 +47,7 @@ public:
     void reloadConfig();
     void setSleepTimer(u32 minutes);
     void setSpeed(float speed);
+    void setEffect(u32 index);
     void setLiked(bool liked);
     void getStatus(YtmStatus &out);
 

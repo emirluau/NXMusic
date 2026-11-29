@@ -2,6 +2,8 @@
 #include "ytm/match_cache.hpp"
 #include "player.hpp"
 #include "spectrum.hpp"
+#include "fx.hpp"
+#include "ytm/effects.hpp"
 #include "ytm/resolver.hpp"
 #include "ytm/innertube.hpp"
 #include <sys/stat.h>
@@ -355,6 +357,7 @@ void Player::getStatus(YtmStatus &s) {
     s.queue_index = (m_orderPos >= 0 && m_orderPos < (int)m_order.size()) ? m_order[m_orderPos] : -1;
     if (s.queue_index >= 0) s.track = m_queue[s.queue_index];
     s.speed = m_speed;
+    s.effect = (u32)ytm::effectIndex(m_cfg.effect);
     s.liked = s.queue_index >= 0 && m_liked.count(likeKey(s.track)) ? 1 : 0;
     s.buffered_pct = m_activeSrc ? (u32)m_activeSrc->bufferedPct() : 100;
     strncpy(s.error, m_error.c_str(), sizeof(s.error) - 1);
@@ -370,6 +373,18 @@ void Player::setSpeed(float v) {
         m_speed = std::clamp(v, 0.5f, 2.0f);
     }
     persistAudioSettings();
+}
+
+void Player::setEffect(u32 index) {
+    std::string id = ytm::kEffects[index < (u32)ytm::kEffectCount ? index : 0];
+    {
+        std::lock_guard<std::mutex> lk(m_mtx);
+        m_cfg.effect = id;
+    }
+    ytm::Config c;
+    c.load();
+    c.effect = id;
+    c.save();
 }
 
 // ------------------------------------------------------------- crossfade
@@ -818,6 +833,7 @@ void Player::run() {
     std::unique_ptr<Decoder> dec;
     Resampler rs;
     Equalizer eq;
+    SoundFx fx;
     TimeStretch stretch;
     std::vector<float> fbuf, outq;          // content block (48k stereo) / output waiting for a buffer
     fbuf.reserve(4096 * 2);
@@ -1008,6 +1024,7 @@ void Player::run() {
             vol = m_volume;
             speed = m_speed;
             cfMs = (u64)m_cfg.crossfadeSec * 1000;
+            fx.configure(m_cfg.effect, m_cfg.effectAmount, m_cfg.pitchSemitones);
             // Crossfade: open the next song ~20 s early, start mixing it in
             // `crossfadeSec` before this one ends.
             u64 decPos = m_baseMs + decFrames / 48;
@@ -1079,6 +1096,7 @@ void Player::run() {
                 }
             }
             eq.process(fbuf.data(), cf);
+            fx.process(fbuf.data(), cf);
             decFrames += cf;
             stretch.process(fbuf.data(), cf, outq);
         }

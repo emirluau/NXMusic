@@ -39,6 +39,7 @@ Result ytmcSetSleepTimer(u32 minutes);
 Result ytmcSetSpeed(float speed);
 Result ytmcSetLiked(bool liked);
 Result ytmcRemoveFromQueue(u32 index);
+Result ytmcSetEffect(u32 index);
 Result ytmcMoveInQueue(u32 from, u32 to);
 Result ytmcReloadConfig(void);
 Result ytmcShutdown(void);

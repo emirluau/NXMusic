@@ -31,6 +31,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - 10-band equalizer with presets, repeat, auto-radio when the queue ends.
 - Smart shuffle that avoids playing the same artist twice in a row.
 - Volume normalization: loud songs are turned down so every song plays at a similar volume.
+- Sound effects: lo-fi, reverb, delay, pitch, chorus, deep voice, chipmunk, robot, auto-tune, 8D audio, vaporwave, telephone, underwater and karaoke (vocal remover), with adjustable strength.
 - Edit the queue: play a song next, move it up or down, or remove it.
 - Sleep timer, and the music pauses when headphones are unplugged.
 
@@ -61,7 +62,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Cover, title, artist, and a seek bar you can drag.
 - Play/pause, next, previous, add to Favorites.
 - Your playlists (local, Spotify, YouTube Music) and the queue.
-- Volume, shuffle, repeat, equalizer preset, speed, sleep timer.
+- Volume, shuffle, repeat, equalizer preset, sound effect, speed, sleep timer.
 - Shortcuts: **ZR** next, **ZL** previous, **Y** play/pause.
 
 ## Requirements

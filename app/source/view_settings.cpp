@@ -2,6 +2,7 @@
 #include "views.hpp"
 #include "ytm/eq_presets.hpp"
 #include "visualizer.hpp"
+#include "ytm/effects.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -54,7 +55,7 @@ public:
         m_rebuild = true;
     }
 
-    void onShow(App &app) override { m_vizMode = app.cfg.vizMode; m_bgShown = !app.cfg.background.empty(); build(); }
+    void onShow(App &app) override { m_vizMode = app.cfg.vizMode; m_bgShown = !app.cfg.background.empty(); m_effect = app.cfg.effect; build(); }
 
     void build() {
         m_rows.clear();
@@ -142,6 +143,23 @@ public:
                 [](App &app, int d) { app.setVolume(std::round((app.status.volume + d * 0.05f) * 20.0f) / 20.0f); }, [](App &) {});
             action(T("settings.equalizer"), D("equalizer"), [](App &app) { return eqLabel(app.cfg.eq); },
                 [](App &app) { app.push(makeEqView()); });
+            choice(T("settings.effect"), D("effect"), [](App &app) { return T(std::string("fx.") + app.cfg.effect); },
+                [this](App &app, int d) {
+                    int i = (ytm::effectIndex(app.cfg.effect) + d + ytm::kEffectCount) % ytm::kEffectCount;
+                    app.cfg.effect = ytm::kEffects[i];
+                    app.saveConfig();
+                    m_rebuild = true;
+                });
+            if (m_effect != "off") {
+                choice("    " + T("settings.effect_amount"), D("effect_amount"), [](App &app) { return std::to_string(app.cfg.effectAmount) + "%"; },
+                    [](App &app, int d) { app.cfg.effectAmount = std::clamp(app.cfg.effectAmount + d * 10, 10, 100); app.saveConfig(); }, [](App &) {});
+            }
+            if (m_effect == "pitch") {
+                choice("    " + T("settings.pitch"), D("pitch"),
+                    [](App &app) { char b[16]; snprintf(b, sizeof(b), "%+d", app.cfg.pitchSemitones); return std::string(b); },
+                    [](App &app, int d) { app.cfg.pitchSemitones = std::clamp(app.cfg.pitchSemitones + d, -12, 12); app.saveConfig(); },
+                    [](App &app) { app.cfg.pitchSemitones = 0; app.saveConfig(); });
+            }
             toggle(T("settings.normalize"), D("normalize"), [](App &app) { return app.cfg.normalize; },
                 [](App &app) { app.cfg.normalize = !app.cfg.normalize; app.saveConfig(); });
             toggle(T("settings.smart_shuffle"), D("smart_shuffle"), [](App &app) { return app.cfg.smartShuffle; },
@@ -309,7 +327,7 @@ public:
 
     bool handleInput(App &app, const Input &in) override {
         if (in.down) m_touchScroll = false;
-        if (m_rows.empty() || m_rebuild) { m_rebuild = false; m_vizMode = app.cfg.vizMode; m_bgShown = !app.cfg.background.empty(); build(); }
+        if (m_rows.empty() || m_rebuild) { m_rebuild = false; m_vizMode = app.cfg.vizMode; m_bgShown = !app.cfg.background.empty(); m_effect = app.cfg.effect; build(); }
         if (in.pressed(HidNpadButton_L)) { selectChip(app, m_cat - 1); return true; }
         if (in.pressed(HidNpadButton_R)) { selectChip(app, m_cat + 1); return true; }
         if (m_rows.empty()) return false;
@@ -323,10 +341,10 @@ public:
     }
 
     void draw(App &app, int top) override {
-        if (m_rebuild || m_vizMode != app.cfg.vizMode || m_bgShown != !app.cfg.background.empty()) {
+        if (m_rebuild || m_vizMode != app.cfg.vizMode || m_bgShown != !app.cfg.background.empty() || m_effect != app.cfg.effect) {
             m_rebuild = false;
             m_vizMode = app.cfg.vizMode;
-            m_bgShown = !app.cfg.background.empty();
+            m_bgShown = !app.cfg.background.empty(); m_effect = app.cfg.effect;
             int sel = m_sel;
             build();
             m_sel = std::clamp(sel, 0, std::max(0, (int)m_rows.size() - 1));
@@ -401,6 +419,7 @@ private:
     std::vector<Row> m_rows;
     bool  m_rebuild = false;
     bool  m_bgShown = false;
+    std::string m_effect = "off";
     bool  m_touchScroll = false;
     int   m_totalH = 0, m_viewH = 0;
     std::string m_vizMode;

@@ -109,6 +109,8 @@ SD:/
 
 Your settings, sign-in files, playlists and music are kept. By default the app checks this repository; you can change it under **Settings → System → Update source**.
 
+**Update channel** (Settings → System): **Stable** only offers regular releases. **Nightly** also offers pre-releases built from the `nightly` branch, with the newest fixes and features before they reach a stable release.
+
 ### Manually
 1. Download the latest `nxmusic.zip` from the [Releases](../../releases) page.
 2. Extract it to the root of your SD card and overwrite the existing files. Your `config/nxmusic/` folder and `music/` folder are not touched.

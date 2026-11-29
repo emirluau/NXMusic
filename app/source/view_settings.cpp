@@ -314,6 +314,9 @@ public:
             action("NXMusic by emoc4n", D("about"), [](App &) { return std::string("v" APP_VERSION_STR); }, [](App &) {});
             toggle(T("settings.auto_update"), D("auto_update"), [](App &app) { return app.cfg.autoUpdateCheck; },
                 [](App &app) { app.cfg.autoUpdateCheck = !app.cfg.autoUpdateCheck; app.saveConfig(); });
+            choice(T("settings.update_channel"), D("update_channel"),
+                [](App &app) { return T("settings.channel_" + app.cfg.updateChannel); },
+                [](App &app, int) { app.cfg.updateChannel = app.cfg.updateChannel == "nightly" ? "stable" : "nightly"; app.saveConfig(); });
             action(T("settings.check_updates"), D("check_updates"), none, [](App &app) { app.checkForUpdate(); });
             action(T("settings.update_source"), D("update_source"),
                 [](App &app) { return app.cfg.updateRepo.empty() ? T("settings.none") : app.cfg.updateRepo; },

@@ -58,6 +58,7 @@ struct Config {
     bool        autoRadio = true;      // continue with radio when queue ends
     bool        setupDone = false;     // first-run wizard finished
     bool        autoUpdateCheck = true;   // look for a new release when the app starts
+    std::string updateChannel = "stable";   // "stable" or "nightly" (pre-releases too)
     std::string updateRepo = "emirluau/NXMusic";   // GitHub "owner/repo" checked for updates
 
     bool load(const char *path = kConfigFile);

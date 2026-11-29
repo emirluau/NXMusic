@@ -78,6 +78,7 @@ bool Config::load(const char *path) {
     hideExplicit = j.value("hide_explicit", hideExplicit);
     parentPin = j.value("parent_pin", parentPin);
     updateRepo  = j.value("update_repo", updateRepo);
+    updateChannel = j.value("update_channel", updateChannel);
     autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
     highQuality = j.value("high_quality", highQuality);
@@ -136,6 +137,7 @@ bool Config::save(const char *path) const {
     j["hide_explicit"] = hideExplicit;
     j["parent_pin"] = parentPin;
     j["update_repo"] = updateRepo;
+    j["update_channel"] = updateChannel;
     j["auto_update_check"] = autoUpdateCheck;
     j["high_quality"] = highQuality;
     j["animations"] = animations;

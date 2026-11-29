@@ -6,6 +6,7 @@
 namespace updater {
 
 struct Release {
+    bool prerelease = false;
     std::string tag, version, zipUrl, error;
     std::string notes;          // release description (Markdown)
     bool newer = false;
@@ -14,7 +15,8 @@ struct Release {
 void setNroPath(const char *argv0);            // from main()
 int  compareVersions(const std::string &a, const std::string &b);   // <0, 0, >0
 // GitHub "owner/repo" (also accepts a github.com URL). Network.
-Release checkLatest(const std::string &repo, const std::string &current);
+// nightly: also consider pre-releases (the newest version wins).
+Release checkLatest(const std::string &repo, const std::string &current, bool nightly = false);
 // Downloads and installs the zip. The app's own .nro is written next to it
 // as .nro.new and swapped in by applyPending() when the app exits.
 bool install(const Release &r, std::string &err, int *filesWritten = nullptr);

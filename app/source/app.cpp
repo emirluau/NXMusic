@@ -838,7 +838,8 @@ void App::checkForUpdate(bool automatic) {
     if (!automatic) toast(T("update.checking"));
     auto rel = std::make_shared<updater::Release>();
     std::string repo = cfg.updateRepo;
-    async([rel, repo] { *rel = updater::checkLatest(repo, APP_VERSION_STR); },
+    bool nightly = cfg.updateChannel == "nightly";
+    async([rel, repo, nightly] { *rel = updater::checkLatest(repo, APP_VERSION_STR, nightly); },
           [this, rel, automatic] {
               if (!rel->error.empty()) { if (!automatic) toast(T("update.failed") + ": " + rel->error); return; }
               if (!rel->newer) { if (!automatic) toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
@@ -1352,7 +1353,11 @@ void App::draw() {
     SDL_SetRenderDrawColor(m_renderer, th.bg.r, th.bg.g, th.bg.b, 255);
     SDL_RenderClear(m_renderer);
     // Custom wallpaper: panels become see-through so it shows between them.
-    bool wall = drawBlurred(cfg.backgroundBlur, [this](int w, int h) { return bg.draw(m_renderer, w, h); });
+    // A full-screen player paints its own backdrop over everything: skip the
+    // wallpaper (and its blur) there, which also lets a video wallpaper pause.
+    ViewPtr tv0 = top();
+    bool hidden = tv0 && tv0->coversBackground() && !m_transStart;
+    bool wall = !hidden && drawBlurred(cfg.backgroundBlur, [this](int w, int h) { return bg.draw(m_renderer, w, h); });
     if (wall) gfx.rect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, (uint8_t)(cfg.backgroundDim * 255 / 100)});
     Color panelSolid = th.panel;
     if (wall) th.panel = th.panel.withAlpha(th.light ? 215 : 190);

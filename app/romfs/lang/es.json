@@ -183,5 +183,9 @@
   "pledit.move": "Mover",
   "pledit.change": "Cambiar",
   "pledit.edit": "Editar",
-  "library.own_playlists": "Tus listas en esta consola"
+  "library.own_playlists": "Tus listas en esta consola",
+  "settings.update_channel": "Canal de actualización",
+  "settings.desc.update_channel": "Nightly también ofrece versiones preliminares con las últimas correcciones y funciones.",
+  "settings.channel_stable": "Estable",
+  "settings.channel_nightly": "Nightly"
 }

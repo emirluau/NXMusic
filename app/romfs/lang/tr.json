@@ -531,5 +531,9 @@
   "pledit.move": "Taşı",
   "pledit.change": "Değiştir",
   "pledit.edit": "Düzenle",
-  "library.own_playlists": "Bu konsoldaki çalma listelerin"
+  "library.own_playlists": "Bu konsoldaki çalma listelerin",
+  "settings.update_channel": "Güncelleme kanalı",
+  "settings.desc.update_channel": "Nightly, en yeni düzeltme ve özellikleri içeren ön sürümleri de sunar.",
+  "settings.channel_stable": "Kararlı",
+  "settings.channel_nightly": "Nightly"
 }

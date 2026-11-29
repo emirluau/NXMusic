@@ -34,6 +34,7 @@ private:
     std::mutex m_mtx;
     std::thread m_thread;
     std::atomic<bool> m_stop{false};
+    std::atomic<uint64_t> m_lastDraw{0};   // ms; the video pauses while nobody draws it
     std::atomic<unsigned> m_gen{0};
     bool m_active = false;
     Kind m_kind = None;

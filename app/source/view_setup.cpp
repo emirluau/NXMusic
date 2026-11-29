@@ -276,7 +276,12 @@ private:
         int sw = 56, sg = 22, ax = kScreenW / 2 - ((int)acc.size() * sw + ((int)acc.size() - 1) * sg) / 2;
         for (int i = 0; i < (int)acc.size(); i++) {
             int x = ax + i * (sw + sg);
-            g.circle(x + sw / 2, y + 64, sw / 2, accentColor(acc[i]));
+            if (acc[i] == "cover") {   // "from cover": show the placeholder cover instead of a colour
+                g.circle(x + sw / 2, y + 64, sw / 2, th.surface);
+                g.imageRound("romfs:/assets/placeholder.png", x + sw / 2, y + 64, sw / 2, th.surface);
+            } else {
+                g.circle(x + sw / 2, y + 64, sw / 2, accentColor(acc[i]));
+            }
             bool sel = app.cfg.accent == acc[i];
             if (sel) {
                 g.icon(Gfx::Icon::Check, x + 14, y + 50, 28, rgb(0xFFFFFF));

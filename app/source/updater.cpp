@@ -71,7 +71,7 @@ int compareVersions(const std::string &a, const std::string &b) {
     return 0;
 }
 
-Release checkLatest(const std::string &repoIn, const std::string &current) {
+Release checkLatest(const std::string &repoIn, const std::string &current, bool nightly) {
     Release r;
     std::string repo = repoIn;
     size_t gh = repo.find("github.com/");
@@ -81,7 +81,7 @@ Release checkLatest(const std::string &repoIn, const std::string &current) {
     if (repo.find('/') == std::string::npos) { r.error = "set the update source as owner/repo"; return r; }
 
     ytm::http::Request rq;
-    rq.url = "https://api.github.com/repos/" + repo + "/releases/latest";
+    rq.url = "https://api.github.com/repos/" + repo + (nightly ? "/releases?per_page=15" : "/releases/latest");
     rq.headers = {"Accept: application/vnd.github+json"};
     rq.userAgent = "NXMusic-updater";
     rq.timeoutSec = 15;
@@ -89,7 +89,20 @@ Release checkLatest(const std::string &repoIn, const std::string &current) {
     if (rs.status == 404) { r.error = "no release found"; return r; }
     if (!rs.ok()) { r.error = rs.error.empty() ? "HTTP " + std::to_string(rs.status) : rs.error; return r; }
     json j = json::parse(rs.body, nullptr, false);
+    if (nightly && j.is_array()) {   // pick the highest version among releases and pre-releases
+        json best;
+        std::string bestV;
+        for (auto &x : j) {
+            if (!x.is_object() || x.value("draft", false)) continue;
+            std::string v = x.value("tag_name", "");
+            while (!v.empty() && !isdigit((unsigned char)v[0])) v.erase(0, 1);
+            if (best.is_null() || compareVersions(v, bestV) > 0) { best = x; bestV = v; }
+        }
+        if (best.is_null()) { r.error = "no release found"; return r; }
+        j = best;
+    }
     if (!j.is_object()) { r.error = "bad reply from GitHub"; return r; }
+    r.prerelease = j.value("prerelease", false);
     r.tag = j.value("tag_name", "");
     if (j.contains("body") && j["body"].is_string()) r.notes = j["body"].get<std::string>();
     r.version = r.tag;

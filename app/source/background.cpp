@@ -287,13 +287,14 @@ void Background::videoWorker(std::string path, unsigned gen) {
     if (vs < 0 || !codec) { avformat_close_input(&fmt); freeIo(); fail("no supported video stream"); return; }
     AVCodecContext *cc = avcodec_alloc_context3(codec);
     avcodec_parameters_to_context(cc, fmt->streams[vs]->codecpar);
-    cc->thread_count = 2;
+    cc->thread_count = 3;
     if (avcodec_open2(cc, codec, nullptr) < 0) { avcodec_free_context(&cc); avformat_close_input(&fmt); freeIo(); fail("cannot open decoder"); return; }
 
-    // Output size: fit into 1280x720 to keep decoding + upload cheap.
+    // Output size: fit into 960x540 (it is shown behind dimmed / blurred
+    // panels), which keeps scaling and the texture upload cheap.
     int ow = cc->width, oh = cc->height;
-    if (ow > 1280 || oh > 720) {
-        float k = std::min(1280.0f / ow, 720.0f / oh);
+    if (ow > 960 || oh > 540) {
+        float k = std::min(960.0f / ow, 540.0f / oh);
         ow = std::max(2, (int)(ow * k) & ~1);
         oh = std::max(2, (int)(oh * k) & ~1);
     }
@@ -311,7 +312,16 @@ void Background::videoWorker(std::string path, unsigned gen) {
         firstPts = 0;
     }
 
+    m_lastDraw = msNow();
     while (!m_stop && m_gen == gen) {
+        // Not drawn for a while (covered by the full-screen player, etc.):
+        // stop decoding instead of burning CPU, keep the clock in step.
+        if (msNow() - m_lastDraw > 400) {
+            u64 t0 = msNow();
+            while (!m_stop && m_gen == gen && msNow() - m_lastDraw > 400) svcSleepThread(50000000ULL);
+            clockStart += msNow() - t0;
+            continue;
+        }
         int rc = av_read_frame(fmt, pkt);
         if (rc < 0) {   // end: loop
             av_seek_frame(fmt, vs, 0, AVSEEK_FLAG_BACKWARD);
@@ -325,7 +335,7 @@ void Background::videoWorker(std::string path, unsigned gen) {
         av_packet_unref(pkt);
         while (!m_stop && m_gen == gen && avcodec_receive_frame(cc, frm) == 0) {
             sws = sws_getCachedContext(sws, frm->width, frm->height, (AVPixelFormat)frm->format, ow, oh, AV_PIX_FMT_RGBA,
-                                       SWS_BILINEAR, nullptr, nullptr, nullptr);
+                                       SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
             if (!sws) break;
             uint8_t *dst[1] = {rgba.data()};
             int stride[1] = {ow * 4};
@@ -366,6 +376,7 @@ void Background::videoWorker(std::string path, unsigned gen) {
 
 bool Background::draw(SDL_Renderer *r, int w, int h) {
     if (!m_active) return false;
+    m_lastDraw = msNow();
     SDL_Texture *tex = nullptr;
     {
         std::lock_guard<std::mutex> lk(m_mtx);

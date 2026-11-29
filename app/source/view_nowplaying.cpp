@@ -34,6 +34,7 @@ class NowPlayingView : public View {
 public:
     std::string title() override { return T("nav.nowplaying"); }
     bool fullscreen() override { return true; }
+    bool coversBackground() override { return true; }
 
     std::vector<std::pair<std::string, std::string>> hints() override {
         if (m_moving >= 0) return {{GLYPH_DPAD, T("queue.move_hint")}, {GLYPH_A, T("queue.done")}};

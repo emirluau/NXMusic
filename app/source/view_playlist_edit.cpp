@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr int kFieldH = 74, kCoverH = 150, kSongH = 62, kGap = 10;
+constexpr int kFieldH = 74, kCoverH = 150, kSongH = 62, kGap = 18;   // gap > focus ring (6 px) so rings never overlap
 
 class PlaylistEditView : public View {
 public:
@@ -84,10 +84,11 @@ public:
         int selY = rowY(m_sel), selH = rowH(m_sel), viewH = kContentBottom - top - 16;
         if (selY - m_scroll < 0) m_scroll = selY;
         if (selY + selH - m_scroll > viewH) m_scroll = selY + selH - viewH;
-        SDL_Rect clip{(int)(x * g.scale()), (int)(top * g.scale()), (int)((w + 8) * g.scale()), (int)((kContentBottom - top) * g.scale())};
+        SDL_Rect clip{(int)((x - 10) * g.scale()), (int)(top * g.scale()), (int)((w + 20) * g.scale()), (int)((kContentBottom - top) * g.scale())};
         g.clip(&clip);
+        SDL_Rect focusRect{0, 0, 0, 0};
         for (int r = 0; r < rowCount(); r++) {
-            int y = top + 8 + rowY(r) - m_scroll, h = rowH(r);
+            int y = top + 12 + rowY(r) - m_scroll, h = rowH(r);
             if (y + h < top || y > kContentBottom) continue;
             bool f = r == m_sel;
             g.rrect(x, y, w, h, 12, f ? th.surfaceHi : th.surface);
@@ -108,7 +109,7 @@ public:
                 g.text(it.artist.empty() ? it.subtitle : it.artist, x + 126, y + 34, 15, th.textDim, w - 200);
                 if (moving) g.text("\xE2\x86\x95", x + w - 20, y + 18, 22, th.accent, 0, Align::Right);
             }
-            if (f) app.drawFocus(x, y, w, h, 12);
+            if (f) focusRect = SDL_Rect{x, y, w, h};
             int rr = r;
             app.hit(x, y, w, h, [this, &app, rr] {
                 if (m_sel == rr) { if (rr == 2) cycleCover(app, 1); else activate(app); }
@@ -117,6 +118,7 @@ public:
             if (r == kFixed - 1 && !m_pl.items.empty())
                 g.text(T("pledit.songs"), x + 4, y + h + 12, 18, th.textDim);
         }
+        if (focusRect.w) app.drawFocus(focusRect.x, focusRect.y, focusRect.w, focusRect.h, 12);   // on top of every row
         g.clip(nullptr);
     }
 

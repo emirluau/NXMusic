@@ -531,5 +531,9 @@
   "pledit.move": "Move",
   "pledit.change": "Change",
   "pledit.edit": "Edit",
-  "library.own_playlists": "Your playlists on this console"
+  "library.own_playlists": "Your playlists on this console",
+  "settings.update_channel": "Update channel",
+  "settings.desc.update_channel": "Nightly also offers pre-release builds with the newest fixes and features.",
+  "settings.channel_stable": "Stable",
+  "settings.channel_nightly": "Nightly"
 }

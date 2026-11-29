@@ -75,7 +75,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 3. Restart the console. The background service starts at boot.
 4. Open **NXMusic** from the Homebrew Menu. A short setup wizard walks you through language, theme, YouTube Music and Spotify. You can skip every account step.
 
-To update later, open **Settings → About → Check for updates**. It checks this repository by default.
+To update later, see [Updating](#updating).
 
 Optionally, put curl's [`cacert.pem`](https://curl.se/docs/caextract.html) at `sdmc:/config/nxmusic/cacert.pem` to turn on HTTPS certificate checks.
 
@@ -89,6 +89,20 @@ SD:/
 ├── config/nxmusic/                         settings, sign-in files, playlists, logs
 └── music/                                  your own music files
 ```
+
+## Updating
+
+### From the app
+1. Open **Settings → About → Check for updates**.
+2. If a new version is available, NXMusic shows its release notes. Choose **Download and install**.
+3. The app downloads the release, updates the app, the background service and the overlay, and then closes itself. Open it again from the Homebrew Menu to use the new version.
+
+Your settings, sign-in files, playlists and music are kept. By default the app checks this repository; you can change it under **Settings → About → Update source**.
+
+### Manually
+1. Download the latest `nxmusic.zip` from the [Releases](../../releases) page.
+2. Extract it to the root of your SD card and overwrite the existing files. Your `config/nxmusic/` folder and `music/` folder are not touched.
+3. Restart the console so the new background service is loaded.
 
 ## Accounts
 
@@ -182,5 +196,11 @@ The app links ffmpeg for video backgrounds. If `ffmpeg` is in a different devkit
 - [stb](https://github.com/nothings/stb): image and font helpers
 - [Lucide](https://lucide.dev): icons (ISC, `third_party/lucide/LICENSE`)
 - [QR Code generator](https://github.com/nayuki/QR-Code-generator) by Project Nayuki: QR codes (MIT)
+
+## License
+
+NXMusic is free software, released under the [GNU General Public License v3.0 or later](LICENSE). You can use, change and share it; if you distribute a modified version, you must release its source code under the same license.
+
+The overlay uses libtesla (GPL-2.0-or-later) and the app links FFmpeg built with GPL options, which is why NXMusic uses the GPL. Third-party code keeps its own license, for example Lucide icons under ISC (`third_party/lucide/LICENSE`).
 
 NXMusic is not affiliated with Google, YouTube, Spotify or Nintendo. All trademarks belong to their owners.

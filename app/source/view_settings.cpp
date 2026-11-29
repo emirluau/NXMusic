@@ -256,6 +256,8 @@ public:
                 app.cfg.updateRepo = r;
                 app.saveConfig();
             });
+        row(T("settings.auto_update"), [](App &app) { return app.cfg.autoUpdateCheck ? T("settings.on") : T("settings.off"); },
+            [](App &app, int) { app.cfg.autoUpdateCheck = !app.cfg.autoUpdateCheck; app.saveConfig(); });
         row(T("settings.check_updates"), [](App &) { return std::string(); }, nullptr,
             [](App &app) { app.checkForUpdate(); });
         row(T("bug.title"), [](App &) { return std::string(); }, nullptr,
@@ -272,6 +274,11 @@ public:
         if (i < 0 || i >= (int)m_rows.size()) return false;   // let the app move focus to the bars
         m_sel = i;
         return true;
+    }
+
+    std::vector<std::pair<std::string, std::string>> hints() override {
+        if (m_sel >= 0 && m_sel < (int)m_rows.size() && m_rows[m_sel].change) return {{GLYPH_DPAD, T("hint.change")}};
+        return {};
     }
 
     bool handleInput(App &app, const Input &in) override {
@@ -361,7 +368,8 @@ public:
     }
 
     std::vector<std::pair<std::string, std::string>> hints() override {
-        return {{GLYPH_L GLYPH_R, T("eq.presets")}, {GLYPH_Y, m_eq.enabled ? T("eq.disable") : T("eq.enable")}};
+        return {{GLYPH_DPAD, T("hint.adjust")}, {GLYPH_L GLYPH_R, T("eq.presets")}, {GLYPH_X, T("hint.reset")},
+                {GLYPH_Y, m_eq.enabled ? T("eq.disable") : T("eq.enable")}};
     }
 
     void apply(App &app) {

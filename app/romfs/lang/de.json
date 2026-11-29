@@ -61,5 +61,13 @@
   "bug.step2": "Beschreibe, was passiert ist und wie man den Fehler auslöst.",
   "bug.saved": "Ein Bericht mit Version, Einstellungen und Log wurde gespeichert. Hänge ihn an:",
   "bug.save_failed": "Die Berichtsdatei konnte nicht gespeichert werden.",
-  "bug.privacy": "Anmeldedaten (Cookies, Tokens) werden nie in den Bericht geschrieben."
+  "bug.privacy": "Anmeldedaten (Cookies, Tokens) werden nie in den Bericht geschrieben.",
+  "hint.play_pause": "Wiedergabe/Pause",
+  "hint.refresh": "Aktualisieren",
+  "hint.adjust": "Anpassen",
+  "hint.reset": "Zurücksetzen",
+  "hint.change": "Ändern",
+  "update.show": "Neuerungen ansehen",
+  "update.later": "Später",
+  "settings.auto_update": "Automatisch nach Updates suchen"
 }

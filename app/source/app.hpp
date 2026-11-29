@@ -185,7 +185,8 @@ public:
     void playCollection(const ytm::Item &item, bool shuffle);
     void downloadCollection(const ytm::Item &item);
     void likeCurrent();
-    void checkForUpdate();
+    void checkForUpdate(bool automatic = false);   // automatic: silent unless an update is found
+    bool m_autoUpdateChecked = false;
     bool ensureService();
 
     // ---- drawing helpers shared by views

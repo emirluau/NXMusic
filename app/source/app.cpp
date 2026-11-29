@@ -700,6 +700,11 @@ void App::pollStatus() {
     online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &st)) && st == NifmInternetConnectionStatus_Connected;
     // Back online after being offline: sign-in and library were not loaded, retry them.
     if (online && !m_wasOnline && m_sessionLoaded && !loggedIn) reloadSession();
+    // Once per start: look for a new release in the background.
+    if (!m_autoUpdateChecked && online && m_sessionLoaded && cfg.setupDone && cfg.autoUpdateCheck) {
+        m_autoUpdateChecked = true;
+        checkForUpdate(true);
+    }
     if (online != m_wasOnline && m_sessionLoaded) toast(T(online ? "status.back_online" : "status.offline_toast"));
     m_wasOnline = online;
 
@@ -738,15 +743,16 @@ void App::likeCurrent() {
 
 // ------------------------------------------------------------------ updates
 
-void App::checkForUpdate() {
-    if (cfg.updateRepo.empty()) { toast(T("update.no_source")); return; }
-    toast(T("update.checking"));
+void App::checkForUpdate(bool automatic) {
+    if (cfg.updateRepo.empty()) { if (!automatic) toast(T("update.no_source")); return; }
+    if (!automatic) toast(T("update.checking"));
     auto rel = std::make_shared<updater::Release>();
     std::string repo = cfg.updateRepo;
     async([rel, repo] { *rel = updater::checkLatest(repo, APP_VERSION_STR); },
-          [this, rel] {
-              if (!rel->error.empty()) { toast(T("update.failed") + ": " + rel->error); return; }
-              if (!rel->newer) { toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
+          [this, rel, automatic] {
+              if (!rel->error.empty()) { if (!automatic) toast(T("update.failed") + ": " + rel->error); return; }
+              if (!rel->newer) { if (!automatic) toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
+              auto showNotes = [this, rel] {
               // Show what's new (release notes), A installs.
               push(makeUpdateView(rel, [this, rel] {
                        toast(T("update.downloading"));
@@ -764,6 +770,12 @@ void App::checkForUpdate() {
                                  m_quit = true;
                              });
                    }));
+              };
+              if (!automatic) { showNotes(); return; }
+              // Found by the automatic check: ask first.
+              if (m_menu.open) { toast(T("update.available") + " " + rel->tag); return; }
+              menu(T("update.available") + " " + rel->tag + "  (v" APP_VERSION_STR ")",
+                   {{T("update.show"), showNotes}, {T("update.later"), nullptr}});
           });
 }
 
@@ -1492,7 +1504,9 @@ void App::drawFooter() {
     hints.push_back({GLYPH_PLUS, fs ? T("hint.close_player") : T("hint.player")});
     std::string back = bar ? T("hint.back") : side ? T("hint.exit") : (!fs && m_stack.size() <= 1 ? T("hint.menu") : T("hint.back"));
     hints.push_back({GLYPH_B, back});
-    hints.push_back({GLYPH_A, T("hint.ok")});
+    bool hasA = false;
+    for (auto &h : hints) if (h.first == GLYPH_A) hasA = true;
+    if (!hasA && !bar) hints.push_back({GLYPH_A, T("hint.ok")});
     // Left: media shortcuts that work from every screen.
     int lx = 18;
     auto shortcut = [&](const std::string &glyph, Gfx::Icon icon, const std::string &label) {

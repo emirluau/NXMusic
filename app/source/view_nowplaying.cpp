@@ -24,6 +24,7 @@ std::string bigThumb(const std::string &url) {
 constexpr int kAreaH = 630 - 6;               // above the player bar (full screen is always 1280x720)
 constexpr int kLyricX = 640, kLyricW = 560, kLyricTop = 92, kLyricBottom = kAreaH - 24;
 constexpr int kLineGap = 22, kLyricSize = 30;
+constexpr int kLyricNowSize = 36;   // the line being sung (lines are wrapped for this size)
 
 class NowPlayingView : public View {
 public:
@@ -32,9 +33,9 @@ public:
 
     std::vector<std::pair<std::string, std::string>> hints() override {
         if (m_moving >= 0) return {{GLYPH_DPAD, T("queue.move_hint")}, {GLYPH_A, T("queue.done")}};
-        if (m_showQueue) return {{GLYPH_Y, T("player.lyrics")}, {GLYPH_A, T("queue.options")}, {GLYPH_X, T("hint.shuffle")}};
-        return {{GLYPH_Y, m_showQueue ? T("player.lyrics") : T("hint.queue")}, {GLYPH_L GLYPH_R, T("hint.seek")},
-                {"RS", T("hint.visualizer")}};
+        if (m_showQueue) return {{GLYPH_X, T("hint.shuffle")}, {GLYPH_Y, T("player.lyrics")}, {GLYPH_A, T("queue.options")}};
+        return {{"RS", T("hint.visualizer")}, {GLYPH_L GLYPH_R, T("hint.seek")}, {GLYPH_X, T("hint.shuffle")},
+                {GLYPH_Y, T("hint.queue")}, {GLYPH_A, T("hint.play_pause")}};
     }
 
     void syncQueue(App &app) {
@@ -176,7 +177,7 @@ private:
                 for (auto &part : wrap(g, ly.lines[i].text.empty() ? "\xE2\x99\xAA" : ly.lines[i].text)) m_wrapped.push_back({i, part});
             }
         }
-        int lineH = g.lineHeight(kLyricSize) + 6;
+        int lineH = g.lineHeight(kLyricNowSize) + 4;
         int cur = lyricLineAt(ly, (uint32_t)std::max<int64_t>(0, (int64_t)app.status.position_ms - app.cfg.lyricOffsetMs));
         // Target: current line at ~1/3 of the area; plain lyrics follow playback proportionally.
         float target = 0;
@@ -222,12 +223,12 @@ private:
                     app.drawBlurred(lv, [&](int w, int) {
                         float k2 = w / (float)kScreenW;      // blur target is smaller than the screen
                         SDL_RenderSetScale(app.renderer(), k2, k2);
-                        g.text(line, cx, y, kLyricSize, gc, kLyricW + 40);
+                        g.text(line, cx, y, kLyricNowSize, gc, kLyricW + 40);
                         return true;
                     }, nullptr, true);
                 g.clip(&clip);
             }
-            g.text(m_wrapped[k].second, cx, y, kLyricSize, c, kLyricW + 40);
+            g.text(m_wrapped[k].second, cx, y + (now ? 0 : 3), now ? kLyricNowSize : kLyricSize, c, kLyricW + 40);
             if (ly.synced) {
                 uint32_t ms = ly.lines[li].ms;
                 app.hit(cx - 10, y, kLyricW, lineH, [ms] { ytmcSeek(ms); });
@@ -264,7 +265,7 @@ private:
         auto flush = [&] {
             if (word.empty()) return;
             std::string cand = line.empty() ? word : line + " " + word;
-            if (!line.empty() && g.measure(cand, kLyricSize) > kLyricW) { out.push_back(line); line = word; }
+            if (!line.empty() && g.measure(cand, kLyricNowSize) > kLyricW) { out.push_back(line); line = word; }
             else line = cand;
             word.clear();
         };

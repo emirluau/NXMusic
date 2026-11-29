@@ -409,5 +409,13 @@
   "bug.step2": "Describe what happened and the steps to make it happen again.",
   "bug.saved": "A report with your version, settings and log was saved. Attach it to the issue:",
   "bug.save_failed": "The report file could not be saved.",
-  "bug.privacy": "Sign-in details (cookies, tokens) are never written to the report."
+  "bug.privacy": "Sign-in details (cookies, tokens) are never written to the report.",
+  "hint.play_pause": "Play/Pause",
+  "hint.refresh": "Refresh",
+  "hint.adjust": "Adjust",
+  "hint.reset": "Reset",
+  "hint.change": "Change",
+  "update.show": "See what's new",
+  "update.later": "Later",
+  "settings.auto_update": "Check for updates automatically"
 }

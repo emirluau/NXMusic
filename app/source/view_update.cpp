@@ -22,7 +22,7 @@ public:
         return false;   // B pops
     }
 
-    std::vector<std::pair<std::string, std::string>> hints() override { return {{"A", T("update.install")}}; }
+    std::vector<std::pair<std::string, std::string>> hints() override { return {{GLYPH_A, T("update.install")}}; }
 
     void draw(App &app, int top) override {
         Gfx &g = app.gfx;

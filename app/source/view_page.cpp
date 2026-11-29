@@ -296,7 +296,7 @@ bool PageView::handleInput(App &app, const Input &in) {
 }
 
 std::vector<std::pair<std::string, std::string>> PageView::hints() {
-    std::vector<std::pair<std::string, std::string>> h = {{GLYPH_Y, T("hint.options")}};
+    std::vector<std::pair<std::string, std::string>> h = {{GLYPH_X, T("hint.refresh")}, {GLYPH_Y, T("hint.options")}};
     if (chips().size() > 1) h.insert(h.begin(), {GLYPH_L GLYPH_R, T("hint.tabs")});
     if (onSearch) h.insert(h.begin(), {GLYPH_ZR, T("hint.search")});
     return h;

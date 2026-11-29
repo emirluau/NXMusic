@@ -61,5 +61,13 @@
   "bug.step2": "Describe qué pasó y los pasos para que vuelva a ocurrir.",
   "bug.saved": "Se guardó un informe con la versión, los ajustes y el registro. Adjúntalo:",
   "bug.save_failed": "No se pudo guardar el archivo del informe.",
-  "bug.privacy": "Los datos de inicio de sesión (cookies, tokens) nunca se escriben en el informe."
+  "bug.privacy": "Los datos de inicio de sesión (cookies, tokens) nunca se escriben en el informe.",
+  "hint.play_pause": "Reproducir/Pausa",
+  "hint.refresh": "Actualizar",
+  "hint.adjust": "Ajustar",
+  "hint.reset": "Restablecer",
+  "hint.change": "Cambiar",
+  "update.show": "Ver novedades",
+  "update.later": "Más tarde",
+  "settings.auto_update": "Buscar actualizaciones automáticamente"
 }

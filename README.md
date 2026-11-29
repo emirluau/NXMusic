@@ -77,7 +77,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 3. Restart the console. The background service starts at boot.
 4. Open **NXMusic** from the Homebrew Menu. A short setup wizard walks you through language, theme, YouTube Music and Spotify. You can skip every account step.
 
-To update later, see [Updating](#updating).
+NXMusic looks for new versions each time it starts and asks before installing one. See [Updating](#updating).
 
 Optionally, put curl's [`cacert.pem`](https://curl.se/docs/caextract.html) at `sdmc:/config/nxmusic/cacert.pem` to turn on HTTPS certificate checks.
 
@@ -95,8 +95,8 @@ SD:/
 ## Updating
 
 ### From the app
-1. Open **Settings → About → Check for updates**.
-2. If a new version is available, NXMusic shows its release notes. Choose **Download and install**.
+1. NXMusic checks for updates by itself each time it starts and shows a box when a new version is available (you can turn this off under **Settings → About**). You can also check by hand with **Settings → About → Check for updates**.
+2. Choose **See what's new** to read the release notes, then **Download and install**.
 3. The app downloads the release, updates the app, the background service and the overlay, and then closes itself. Open it again from the Homebrew Menu to use the new version.
 
 Your settings, sign-in files, playlists and music are kept. By default the app checks this repository; you can change it under **Settings → About → Update source**.
@@ -105,6 +105,56 @@ Your settings, sign-in files, playlists and music are kept. By default the app c
 1. Download the latest `nxmusic.zip` from the [Releases](../../releases) page.
 2. Extract it to the root of your SD card and overwrite the existing files. Your `config/nxmusic/` folder and `music/` folder are not touched.
 3. Restart the console so the new background service is loaded.
+
+## Controls
+
+The screen has four areas: the **sidebar** on the left, the **top bar** (back, search, player, settings, account), the **content** in the middle and the **player bar** at the bottom. The bottom line of the screen always shows the buttons you can use right now.
+
+**Moving around**
+
+| Button | What it does |
+|---|---|
+| D-pad / left stick | Move the focus. Pressing past the edge of the content moves to the sidebar, the top bar or the player bar. |
+| Right stick ← ↑ → ↓ | Jump straight to the sidebar, the top bar, the content or the player bar. |
+| **A** | Open or select. |
+| **B** | Go back. On the first page it moves to the sidebar; in the sidebar it asks to exit. |
+| **Y** | Options for the focused song, album or playlist (play next, add to queue, add to playlist, download...). |
+| **X** | Refresh the page. |
+| **L** / **R** | Switch tabs (chips) on a page, or the library tabs in the sidebar. |
+| **ZR** | Open search on pages that have it. |
+| Touch screen | Tap anything. |
+
+**Playback (from any screen)**
+
+| Button | What it does |
+|---|---|
+| **ZL** / **ZR** | Previous / next song. |
+| Click the right stick (**RS**) | Play / pause. |
+| **+** | Open or close the full-screen player. |
+| **−** | Turn the screen off (music keeps playing). Press any button to turn it back on. |
+
+**Full-screen player**
+
+| Button | What it does |
+|---|---|
+| **A** | Play / pause. |
+| **Y** | Switch between lyrics and the queue. |
+| **L** / **R** | Seek 10 seconds back / forward. |
+| D-pad ← / → | Previous / next song. |
+| D-pad ↑ / ↓ | Scroll the lyrics. |
+| **X** | Shuffle on / off. |
+| Right stick ← / → | Change the visualizer. |
+| Tap a lyric line | Jump to that part of the song. |
+
+**Queue (press Y in the player)**
+
+Press **A** on a song to play it now, play it next, move it, or remove it. When moving a song, use ↑ / ↓ to carry it and **A** to drop it.
+
+**Settings**
+
+Use ↑ / ↓ to choose a setting, ← / → to change its value, and **A** to open it. In the equalizer, ← / → picks a band, ↑ / ↓ changes it, **L** / **R** switches presets, **X** resets it and **Y** turns it on or off.
+
+The overlay has its own shortcuts, listed under [Features](#features).
 
 ## Accounts
 

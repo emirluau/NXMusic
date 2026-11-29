@@ -409,5 +409,13 @@
   "bug.step2": "Ne olduğunu ve hatanın nasıl tekrarlandığını yaz.",
   "bug.saved": "Sürüm, ayarlar ve log içeren bir rapor kaydedildi. Bunu rapora ekle:",
   "bug.save_failed": "Rapor dosyası kaydedilemedi.",
-  "bug.privacy": "Giriş bilgileri (çerezler, tokenlar) rapora asla yazılmaz."
+  "bug.privacy": "Giriş bilgileri (çerezler, tokenlar) rapora asla yazılmaz.",
+  "hint.play_pause": "Oynat/Duraklat",
+  "hint.refresh": "Yenile",
+  "hint.adjust": "Ayarla",
+  "hint.reset": "Sıfırla",
+  "hint.change": "Değiştir",
+  "update.show": "Yenilikleri gör",
+  "update.later": "Sonra",
+  "settings.auto_update": "Güncellemeleri otomatik denetle"
 }

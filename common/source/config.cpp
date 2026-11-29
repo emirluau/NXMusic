@@ -71,6 +71,7 @@ bool Config::load(const char *path) {
     speed       = j.value("speed", speed);
     crossfadeSec = j.value("crossfade_s", crossfadeSec);
     updateRepo  = j.value("update_repo", updateRepo);
+    autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
     highQuality = j.value("high_quality", highQuality);
     downloadHighQuality = j.value("download_high_quality", downloadHighQuality);
@@ -119,6 +120,7 @@ bool Config::save(const char *path) const {
     j["speed"] = speed;
     j["crossfade_s"] = crossfadeSec;
     j["update_repo"] = updateRepo;
+    j["auto_update_check"] = autoUpdateCheck;
     j["high_quality"] = highQuality;
     j["download_high_quality"] = downloadHighQuality;
     j["eq_preset"] = eqPreset;

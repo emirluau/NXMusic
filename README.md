@@ -37,10 +37,6 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Your own playlists, saved on the SD card.
 - A ♥ button that adds the current song to **Favorites**. When you are signed in to YouTube Music it also likes the song there.
 
-<p align="center">
-  <img src="docs/images/home-quickpicks.jpg" alt="Home screen with recently played songs and top tracks" width="800">
-</p>
-
 **Interface**
 - Synced lyrics from [LRCLIB](https://lrclib.net), falling back to YouTube Music's own lyrics, with an adjustable offset.
 - Full-screen player with audio visualizers.

@@ -207,20 +207,24 @@ private:
     void drawWelcome(App &app) {
         Gfx &g = app.gfx;
         const Theme &th = app.th;
-        g.asset("hello.png", kScreenW / 2 - 60, kPY + 70, 120, 120, Color{255, 255, 255, 255});
+        // Hand in the text colour (white on dark themes, dark on light).
+        g.asset("hello.png", kScreenW / 2 - 50, kPY + 105, 100, 100, th.text);
         // "Welcome to {}" with the NXMusic wordmark in place of {}.
         std::string w = T("setup.welcome_logo");
         size_t ph = w.find("{}");
         std::string a = ph == std::string::npos ? w + " " : w.substr(0, ph), b = ph == std::string::npos ? "" : w.substr(ph + 2);
-        int size = 34, lh = 44, lw = 890 * lh / 309, ty = kPY + 240;
+        int size = 36, lh = 60, ty = kPY + 240;
+        int lw = 0, lhh = 0;
+        g.assetSize("wordmark_60.png", lw, lhh);
+        if (lhh) lw = lw * lh / lhh; else lw = 890 * lh / 309;
         int aw = a.empty() ? 0 : g.measure(a, size), bw = b.empty() ? 0 : g.measure(b, size);
         int x = kScreenW / 2 - (aw + lw + bw + (a.empty() ? 0 : 12)) / 2;
         if (!a.empty()) { g.text(a, x, ty, size, th.text); x += aw + 12; }
-        g.asset("wordmark.png", x, ty + (g.lineHeight(size) - lh) / 2, lw, lh, th.text);
+        g.asset("wordmark_60.png", x, ty + (g.lineHeight(size) - lh) / 2, lw, lh, th.text);
         x += lw;
         if (!b.empty()) g.text(b, x, ty, size, th.text);
-        g.text(T("setup.welcome_sub"), kScreenW / 2, kPY + 346, 18, th.textDim, kPW - 160, Align::Center);
-        options(app, kScreenW / 2 - 170, kPY + 410, 340, {{Gfx::Icon::ChevronRight, T("setup.start")}});
+        g.text(T("setup.welcome_sub"), kScreenW / 2, kPY + 316, 18, th.textDim, kPW - 160, Align::Center);
+        options(app, kScreenW / 2 - 170, kPY + 372, 340, {{Gfx::Icon::ChevronRight, T("setup.start")}});
     }
 
     void drawLanguage(App &app) {

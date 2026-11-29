@@ -59,6 +59,7 @@ public:
     // Bundled romfs:/assets/<name> images (loaded once, kept for the app lifetime).
     // `tint` multiplies the colour: use it with white masks such as logo_mask.png.
     bool asset(const std::string &name, int x, int y, int w, int h, Color tint = {255, 255, 255, 255});
+    bool assetSize(const std::string &name, int &w, int &h);
     SDL_Point assetSize(const std::string &name);
 
     // Icons: Lucide icon set (ISC licence) pre-rendered to romfs:/icons/*.png

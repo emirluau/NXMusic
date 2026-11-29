@@ -1422,8 +1422,8 @@ void App::drawSidebar() {
             else gfx.icon(ic, 33, y + 15, 24, th.accent);
         } else {
             bool round = it.type == ytm::ItemType::Artist;
-            if (round) gfx.circle(45, y + 27, 23, th.surface);
-            gfx.image(it.thumb, 22, y + 4, 46, 46, th.surface);
+            if (round) gfx.imageRound(it.thumb, 45, y + 27, 23, th.surface);
+            else gfx.image(it.thumb, 22, y + 4, 46, 46, th.surface);
         }
         gfx.text(it.title, 80, y + 6, 17, th.text, kSidebarW - 120);
         gfx.text(it.subtitle, 80, y + 29, 14, th.textDim, kSidebarW - 120);

@@ -376,8 +376,9 @@ void PageView::drawCards(App &app, Row &r, int x, int y, bool focused) {
         if (sel) g.rrect(cx - 8, y - 8, kCardW + 16, kCardH + 8, 10, th.surfaceHi);
         bool round = it.type == ytm::ItemType::Artist;
         if (round) {
-            g.circle(cx + kCardW / 2, y + kCardW / 2, kCardW / 2 - 6, th.surface);
-            g.image(it.thumb, cx + 14, y + 8, kCardW - 28, kCardW - 28, th.surface);
+            // Artists: round picture.
+            if (!g.imageRound(it.thumb, cx + kCardW / 2, y + kCardW / 2, kCardW / 2 - 8, th.surface) && it.thumb.empty())
+                g.asset("placeholder.png", cx + 14, y + 14, kCardW - 28, kCardW - 28);
         } else {
             g.image(it.thumb, cx, y, kCardW, kCardW, th.surface);
         }

@@ -514,6 +514,12 @@ SDL_Point Gfx::assetSize(const std::string &name) {
     return p;
 }
 
+bool Gfx::assetSize(const std::string &name, int &w, int &h) {
+    SDL_Texture *t = loadAsset(name);
+    w = h = 0;
+    return t && SDL_QueryTexture(t, nullptr, nullptr, &w, &h) == 0;
+}
+
 bool Gfx::asset(const std::string &name, int x, int y, int w, int h, Color tint) {
     SDL_Texture *t = loadAsset(name);
     if (!t) return false;

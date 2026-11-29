@@ -59,12 +59,15 @@ std::string exportPlaylist(const ytm::LocalPlaylist &pl) {
     if (!f) return "";
     fprintf(f, "#EXTM3U\n#PLAYLIST:%s\n", pl.name.c_str());
     for (auto &it : pl.items) {
+        // YouTube link first: downloaded songs are files named by their videoId
+        // without tags, so a path would lose the title and cover.
         std::string where;
-        if (!it.localPath.empty()) where = it.localPath;
-        else if (!it.videoId.empty()) where = "https://music.youtube.com/watch?v=" + it.videoId;
+        if (!it.videoId.empty()) where = "https://music.youtube.com/watch?v=" + it.videoId;
+        else if (!it.localPath.empty()) where = it.localPath;
         else if (!it.spotifyId.empty()) where = "https://open.spotify.com/track/" + it.spotifyId;
         else continue;
         std::string artist = it.artist.empty() ? it.subtitle : it.artist;
+        if (!it.thumb.empty() && it.thumb.rfind("http", 0) == 0) fprintf(f, "#EXTIMG:%s\n", it.thumb.c_str());
         fprintf(f, "#EXTINF:%d,%s%s%s\n%s\n", it.durationMs ? (int)(it.durationMs / 1000) : -1, artist.c_str(),
                 artist.empty() ? "" : " - ", it.title.c_str(), where.c_str());
     }
@@ -100,12 +103,13 @@ bool importFile(const std::string &path, std::string &name, std::vector<ytm::Ite
     name = path.substr(path.rfind('/') + 1);
     name = name.substr(0, name.rfind('.'));
     char buf[2048];
-    std::string infTitle, infArtist;
+    std::string infTitle, infArtist, infImg;
     uint32_t infMs = 0;
     while (fgets(buf, sizeof(buf), f)) {
         std::string l = trim(buf);
         if (l.empty()) continue;
         if (l.rfind("#PLAYLIST:", 0) == 0) { name = trim(l.substr(10)); continue; }
+        if (l.rfind("#EXTIMG:", 0) == 0) { infImg = trim(l.substr(8)); continue; }
         if (l.rfind("#EXTINF:", 0) == 0) {
             int sec = atoi(l.c_str() + 8);
             infMs = sec > 0 ? (uint32_t)sec * 1000 : 0;
@@ -133,14 +137,27 @@ bool importFile(const std::string &path, std::string &name, std::vector<ytm::Ite
             it.localPath = p;
             it.thumb = p;   // embedded picture
             LocalTags tags;
-            if (readLocalTags(p, tags)) { it.title = tags.title; it.artist = tags.artist; it.album = tags.album; }
-            if (it.title.empty()) { std::string fn = p.substr(p.rfind('/') + 1); it.title = fn.substr(0, fn.rfind('.')); }
+            bool tagged = readLocalTags(p, tags) && !tags.title.empty();
+            if (tagged) { it.title = tags.title; it.artist = tags.artist; it.album = tags.album; }
+            // No tags: the #EXTINF title beats the file name (older exports of
+            // downloads used "<videoId>.webm" paths).
+            std::string fn = p.substr(p.rfind('/') + 1);
+            std::string stem = fn.substr(0, fn.rfind('.'));
+            if (it.title.empty() && !infTitle.empty()) it.title = infTitle;
+            if (it.title.empty()) it.title = stem;
+            // A download named by its videoId: play and show it as that YouTube song.
+            if (!tagged && stem.size() == 11 && stem.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos) {
+                it.videoId = stem;
+                it.thumb = "https://i.ytimg.com/vi/" + stem + "/hqdefault.jpg";
+            }
         }
         if (it.title.empty()) it.title = infTitle.empty() ? l : infTitle;
+        if (!infImg.empty() && (it.thumb.empty() || it.thumb == it.localPath)) it.thumb = infImg;
+        if (it.thumb.empty() && !it.videoId.empty()) it.thumb = "https://i.ytimg.com/vi/" + it.videoId + "/hqdefault.jpg";
         if (it.artist.empty()) it.artist = infArtist;
         it.subtitle = it.artist;
         items.push_back(it);
-        infTitle.clear(); infArtist.clear(); infMs = 0;
+        infTitle.clear(); infArtist.clear(); infImg.clear(); infMs = 0;
     }
     fclose(f);
     return !items.empty();

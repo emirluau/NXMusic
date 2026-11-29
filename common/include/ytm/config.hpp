@@ -44,6 +44,8 @@ struct Config {
     int         effectAmount = 100;    // 0..100 % wet
     int         pitchSemitones = 3;    // "pitch" effect: -12..+12
     bool        normalize = true;      // even out loudness between songs (YouTube loudness data)
+    bool        hideExplicit = false;  // parental mode: hide songs marked explicit
+    std::string parentPin;             // optional 4-digit PIN needed to turn parental mode off
     bool        smartShuffle = true;   // shuffle without the same artist twice in a row      // 0 = off, 1..12 s overlap between songs
     bool        highQuality = true;    // opus ~160k vs ~64k
     bool        downloadHighQuality = true;   // quality of offline downloads

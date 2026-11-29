@@ -166,8 +166,22 @@ void applyEndpoint(Item &it, const json &nav) {
     }
 }
 
+// True when one of the renderer's badge lists carries the explicit-content badge.
+bool hasExplicitBadge(const json &j) {
+    for (const char *k : {"badges", "subtitleBadges"}) {
+        auto b = j.find(k);
+        if (b == j.end() || !b->is_array()) continue;
+        for (auto &x : *b) {
+            std::string s = x.dump();
+            if (s.find("MUSIC_EXPLICIT_BADGE") != std::string::npos || s.find("\"Explicit\"") != std::string::npos) return true;
+        }
+    }
+    return false;
+}
+
 Item parseTwoRow(const json &j) {
     Item it;
+    it.explicit_ = hasExplicitBadge(j);
     it.title = text(at(j, {"title"}));
     it.subtitle = text(at(j, {"subtitle"}));
     it.thumb = thumb(at(j, {"thumbnailRenderer"}));
@@ -202,6 +216,7 @@ uint32_t parseHumanDuration(const std::string &s) {
 // Podcast episodes on a show page.
 Item parseMultiRow(const json &j) {
     Item it;
+    it.explicit_ = hasExplicitBadge(j);
     it.title = text(at(j, {"title"}));
     it.thumb = thumb(at(j, {"thumbnail"}));
     const json &tap = at(j, {"onTap", "watchEndpoint"});
@@ -218,6 +233,7 @@ Item parseMultiRow(const json &j) {
 
 Item parseResponsive(const json &j) {
     Item it;
+    it.explicit_ = hasExplicitBadge(j);
     const json &cols = at(j, {"flexColumns"});
     std::vector<std::string> parts;
     if (cols.is_array()) {
@@ -295,6 +311,7 @@ Item parseResponsive(const json &j) {
 
 Item parsePanelVideo(const json &j) {
     Item it;
+    it.explicit_ = hasExplicitBadge(j);
     it.type = ItemType::Song;
     it.videoId = j.value("videoId", "");
     it.title = text(at(j, {"title"}));
@@ -440,7 +457,7 @@ void parseHeader(const json &root, Page &page) {
 json parseLean(const std::string &body) {
     static const std::set<std::string> drop = {
         "trackingParams", "clickTrackingParams", "menu", "frameworkUpdates", "responseContext",
-        "loggingContext", "accessibilityData", "accessibility", "badges", "thumbnailOverlays",
+        "loggingContext", "accessibilityData", "accessibility", "thumbnailOverlays",
         "serviceEndpoint", "musicItemRendererDisplayPolicy", "loggingDirectives"};
     return json::parse(body,
         [](int, json::parse_event_t ev, json &parsed) {

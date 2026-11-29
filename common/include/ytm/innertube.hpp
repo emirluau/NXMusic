@@ -26,6 +26,7 @@ struct Item {
     std::string localPath;      // set for downloaded / SD card files
     std::string spotifyId;      // Spotify track: needs matching to a videoId before playback
     uint32_t    durationMs = 0;
+    bool        explicit_ = false;   // "E" badge (parental mode hides these)
 
     bool playable() const { return !videoId.empty() || !localPath.empty() || !spotifyId.empty(); }
     bool needsMatch() const { return videoId.empty() && localPath.empty() && !spotifyId.empty(); }

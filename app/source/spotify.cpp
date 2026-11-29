@@ -102,6 +102,7 @@ ytm::Item trackItem(const json &t) {
     ytm::Item it;
     it.type = ytm::ItemType::Song;
     it.spotifyId = jv(t, "id", "");
+    it.explicit_ = jv(t, "explicit", false);
     it.title = jv(t, "name", "");
     std::string artists;
     if (t.contains("artists") && t["artists"].is_array())

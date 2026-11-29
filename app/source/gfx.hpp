@@ -74,6 +74,7 @@ public:
     void gradient(int x, int y, int w, int h, Color top, Color bottom);
     // Average colour of a loaded image (false until it is loaded).
     bool imageColor(const std::string &src, Color &out);
+    bool imageVivid(const std::string &src, Color &out);   // most saturated tone (for "cover" accent)
     // QR code with a white quiet zone; size is the outer square.
     void qr(const std::string &text, int x, int y, int size);
 
@@ -102,6 +103,7 @@ private:
     std::unordered_map<std::string, ImageEntry> m_images;
     std::deque<std::string> m_imgQueue;                       // LIFO: newest first
     std::vector<std::pair<std::string, SDL_Surface *>> m_imgDone;
+    std::unordered_map<std::string, Color> m_imgVivid;         // guarded by m_imgMtx
     std::unordered_map<std::string, Color> m_imgColors;        // guarded by m_imgMtx
     std::string m_qrText;
     std::vector<bool> m_qrMods;

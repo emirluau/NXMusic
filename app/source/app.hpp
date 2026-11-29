@@ -9,6 +9,7 @@
 #include <thread>
 #include <deque>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "gfx.hpp"
 #include "theme.hpp"
@@ -181,6 +182,7 @@ public:
     AppletHookCookie m_appletHook{};
     void onAppletHook(int type);
     void reloadLibrary();
+    std::string playlistCover(const std::string &id);   // cover / 2x2 collage of a local playlist
 
     // ---- playback
     void playItems(const std::vector<ytm::Item> &items, int start, bool shuffle = false);
@@ -227,6 +229,7 @@ private:
     void topBarAction(int idx);
     void sidebarActivate();
     void draw();
+    void updateCoverAccent();
     void drawSidebar();
     void drawTopBar();
     void drawHeader(View &v);
@@ -249,6 +252,7 @@ private:
     int  m_libChip = 0;
     std::vector<ytm::Item> m_libItems;
     std::vector<ytm::LocalPlaylist> m_localPls;
+    std::unordered_map<std::string, std::string> m_plCovers;   // playlist id -> cover / collage
     bool m_libLoading = false;
     unsigned m_libGen = 0;
     float m_libScroll = 0;

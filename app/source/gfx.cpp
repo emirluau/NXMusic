@@ -341,16 +341,32 @@ void Gfx::imageWorker() {
             SDL_RWops *rw = SDL_RWFromConstMem(data.data(), (int)data.size());
             surf = IMG_Load_RW(rw, 1);
         }
-        Color avg{40, 40, 40, 255};
+        Color avg{40, 40, 40, 255}, vivid{};
+        bool haveVivid = false;
         if (surf) {
             // Average colour (sampled) for backgrounds behind the cover.
             SDL_Surface *rgba = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_RGBA32, 0);
             if (rgba) {
                 uint64_t r = 0, g = 0, b = 0, n = 0;
+                double vr = 0, vg = 0, vb = 0, vw = 0;   // saturation-weighted ("vivid") colour
                 SDL_LockSurface(rgba);
                 for (int yy = 0; yy < rgba->h; yy += 8) {
                     const uint8_t *row = (const uint8_t *)rgba->pixels + yy * rgba->pitch;
-                    for (int xx = 0; xx < rgba->w; xx += 8) { r += row[xx * 4]; g += row[xx * 4 + 1]; b += row[xx * 4 + 2]; n++; }
+                    for (int xx = 0; xx < rgba->w; xx += 8) {
+                        int pr = row[xx * 4], pg = row[xx * 4 + 1], pb = row[xx * 4 + 2];
+                        r += pr; g += pg; b += pb; n++;
+                        int mx = std::max({pr, pg, pb}), mn = std::min({pr, pg, pb});
+                        if (mx < 60) continue;
+                        double sat = (mx - mn) / (double)mx, w = sat * sat * sat * (mx / 255.0);
+                        vr += pr * w; vg += pg * w; vb += pb * w; vw += w;
+                    }
+                }
+                if (vw > 0.5) {
+                    // Normalise brightness so the accent stays readable on dark and light themes.
+                    double cr = vr / vw, cg = vg / vw, cb = vb / vw, mx = std::max({cr, cg, cb, 1.0});
+                    double k = 225.0 / mx;
+                    vivid = Color{(uint8_t)std::min(255.0, cr * k), (uint8_t)std::min(255.0, cg * k), (uint8_t)std::min(255.0, cb * k), 255};
+                    haveVivid = true;
                 }
                 SDL_UnlockSurface(rgba);
                 SDL_FreeSurface(rgba);
@@ -359,6 +375,7 @@ void Gfx::imageWorker() {
         }
         std::lock_guard<std::mutex> lk(m_imgMtx);
         if (surf) m_imgColors[src] = avg;
+        if (haveVivid) m_imgVivid[src] = vivid;
         m_imgDone.push_back({src, surf});
     }
 }
@@ -367,6 +384,20 @@ bool Gfx::image(const std::string &src, int x, int y, int w, int h, Color placeh
     // No cover (or it could not be loaded): the NXMusic placeholder.
     auto noCover = [&] { rect(x, y, w, h, placeholder); asset("placeholder.png", x, y, w, h, Color{255, 255, 255, alpha}); };
     if (src.empty()) { noCover(); return false; }
+    if (src.rfind("collage:", 0) == 0) {   // 2x2 grid of covers (playlist art)
+        std::string rest = src.substr(8);
+        std::string parts[4];
+        for (int i = 0; i < 4; i++) {
+            size_t p = rest.find('|');
+            parts[i] = rest.substr(0, p);
+            rest = p == std::string::npos ? "" : rest.substr(p + 1);
+        }
+        int hw = w / 2, hh = h / 2;
+        bool all = true;
+        for (int i = 0; i < 4; i++)
+            all &= image(parts[i], x + (i % 2) * hw, y + (i / 2) * hh, i % 2 ? w - hw : hw, i / 2 ? h - hh : hh, placeholder, alpha);
+        return all;
+    }
     auto it = m_images.find(src);
     if (it == m_images.end()) {
         it = m_images.emplace(src, ImageEntry{}).first;
@@ -465,6 +496,14 @@ bool Gfx::imageColor(const std::string &src, Color &out) {
     std::lock_guard<std::mutex> lk(m_imgMtx);
     auto it = m_imgColors.find(src);
     if (it == m_imgColors.end()) return false;
+    out = it->second;
+    return true;
+}
+
+bool Gfx::imageVivid(const std::string &src, Color &out) {
+    std::lock_guard<std::mutex> lk(m_imgMtx);
+    auto it = m_imgVivid.find(src);
+    if (it == m_imgVivid.end()) return false;
     out = it->second;
     return true;
 }

@@ -6,7 +6,7 @@ const std::vector<std::string> &themeIds() {
 }
 
 const std::vector<std::string> &accentIds() {
-    static const std::vector<std::string> v = {"red", "green", "blue", "purple", "orange", "pink", "cyan"};
+    static const std::vector<std::string> v = {"red", "green", "blue", "purple", "orange", "pink", "cyan", "cover"};
     return v;
 }
 

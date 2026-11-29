@@ -745,6 +745,7 @@ void Player::fetchAutoRadio(const std::string &videoId) {
     int added = 0;
     for (auto &it : items) {
         if (have.count(it.videoId) || m_queue.size() >= YTM_QUEUE_MAX) continue;
+        if (m_cfg.hideExplicit && it.explicit_) continue;   // parental mode
         m_queue.push_back(it.toTrack());
         m_order.push_back((int)m_queue.size() - 1);
         added++;

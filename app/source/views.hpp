@@ -88,6 +88,7 @@ ViewPtr makeLocalCategoryView(const std::string &title, const std::string &kind)
 ViewPtr makeLocalGroupView(const std::string &title, const std::string &kind, const std::string &key);
 ViewPtr makeBrowseView(const std::string &title, const std::string &browseId, const std::string &params = "");
 ViewPtr makeNowPlayingView();
+ViewPtr makeLyricCardView(int startLine);
 ViewPtr makeSettingsView();
 ViewPtr makeEqView();
 namespace updater { struct Release; }

@@ -21,8 +21,12 @@ std::string bigThumb(const std::string &url) {
 }
 
 
-constexpr int kAreaH = 630 - 6;               // above the player bar (full screen is always 1280x720)
-constexpr int kLyricX = 640, kLyricW = 560, kLyricTop = 92, kLyricBottom = kAreaH - 24;
+// Derived from the logical screen size so the interface-size setting applies here too.
+#define kAreaH (kPlayerY - 6)               // above the player bar
+#define kLyricX (kScreenW / 2)
+#define kLyricW (kScreenW - kScreenW / 2 - 80)
+#define kLyricBottom (kAreaH - 24)
+constexpr int kLyricTop = 92;
 constexpr int kLineGap = 22, kLyricSize = 30;
 constexpr int kLyricNowSize = 36;   // the line being sung (lines are wrapped for this size)
 
@@ -34,8 +38,10 @@ public:
     std::vector<std::pair<std::string, std::string>> hints() override {
         if (m_moving >= 0) return {{GLYPH_DPAD, T("queue.move_hint")}, {GLYPH_A, T("queue.done")}};
         if (m_showQueue) return {{GLYPH_X, T("hint.shuffle")}, {GLYPH_Y, T("player.lyrics")}, {GLYPH_A, T("queue.options")}};
-        return {{"RS", T("hint.visualizer")}, {GLYPH_L GLYPH_R, T("hint.seek")}, {GLYPH_X, T("hint.shuffle")},
+        std::vector<std::pair<std::string, std::string>> h = {{"RS", T("hint.visualizer")}, {GLYPH_L GLYPH_R, T("hint.seek")}, {GLYPH_X, T("hint.shuffle")},
                 {GLYPH_Y, T("hint.queue")}, {GLYPH_A, T("hint.play_pause")}};
+        if (m_hasLyrics) h.insert(h.begin(), {"LS", T("hint.lyric_card")});
+        return h;
     }
 
     void syncQueue(App &app) {
@@ -92,6 +98,11 @@ public:
             if (in.pressed(HidNpadButton_A) || in.pressed(HidNpadButton_B) || in.pressed(HidNpadButton_Y)) m_moving = -1;
             return true;
         }
+        if (in.pressed(HidNpadButton_StickL) && !m_showQueue && m_hasLyrics) {   // lyric card from the current line
+            int cur = lyricLineAt(app.lyrics, (uint32_t)std::max<int64_t>(0, (int64_t)s.position_ms - app.cfg.lyricOffsetMs));
+            app.push(makeLyricCardView(std::max(0, cur)));
+            return true;
+        }
         if (in.pressed(HidNpadButton_Y)) {
             m_showQueue = !m_showQueue;
             m_queueSel = std::max(0, s.queue_index);
@@ -131,10 +142,12 @@ public:
         // Backdrop + visualizer (see visualizer.cpp).
         // No lyrics to show: the cover moves to the middle (animated).
         bool centred = !m_showQueue && (!has || (!app.lyricsLoading && (app.lyrics.lines.empty() || app.lyrics.instrumental)));
-        float targetX = centred ? (kScreenW - 400) / 2.0f : 150.0f;
+        m_hasLyrics = has && !app.lyrics.lines.empty() && !app.lyrics.instrumental;
+        int artS = std::max(200, std::min(400, kAreaH - 224));
+        float targetX = centred ? (kScreenW - artS) / 2.0f : (float)std::max(40, (kLyricX - artS) / 2 + 30);
         m_artX += (targetX - m_artX) * 0.15f;
         if (std::fabs(targetX - m_artX) < 0.5f) m_artX = targetX;
-        int artX = (int)m_artX, artY = 110, artS = 400;
+        int artX = (int)m_artX, artY = 110;
         viz::Layout lay{artX, artY, artS, kScreenW, kAreaH};
         m_viz.update(app);
         bool coverDrawn = m_viz.drawBack(app, cover, lay);
@@ -338,6 +351,7 @@ private:
         if (m_queue.empty()) g.text(T("player.queue_empty"), kLyricX, 260, 22, th.textDim, kLyricW);
     }
 
+    bool  m_hasLyrics = false;
     bool  m_showQueue = false;
     int   m_queueSel = 0;
     int   m_moving = -1;

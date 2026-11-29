@@ -75,6 +75,8 @@ bool Config::load(const char *path) {
     effectAmount = j.value("effect_amount", effectAmount);
     pitchSemitones = j.value("pitch_semitones", pitchSemitones);
     smartShuffle = j.value("smart_shuffle", smartShuffle);
+    hideExplicit = j.value("hide_explicit", hideExplicit);
+    parentPin = j.value("parent_pin", parentPin);
     updateRepo  = j.value("update_repo", updateRepo);
     autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
@@ -131,6 +133,8 @@ bool Config::save(const char *path) const {
     j["effect_amount"] = effectAmount;
     j["pitch_semitones"] = pitchSemitones;
     j["smart_shuffle"] = smartShuffle;
+    j["hide_explicit"] = hideExplicit;
+    j["parent_pin"] = parentPin;
     j["update_repo"] = updateRepo;
     j["auto_update_check"] = autoUpdateCheck;
     j["high_quality"] = highQuality;

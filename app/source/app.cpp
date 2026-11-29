@@ -429,6 +429,7 @@ std::vector<ytm::Item> App::libraryEntries() {
             it.title = pl.name;
             it.subtitle = T("playlist.local");
             it.browseId = "lp:" + pl.id;
+            it.thumb = playlistCover(pl.id);
             e.push_back(it);
         }
         return e;
@@ -1037,8 +1038,30 @@ void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context,
 
 // ------------------------------------------------------- local playlists
 
+// Cover for a playlist on the SD card: a 2x2 collage of its first distinct
+// song covers ("collage:a|b|c|d", drawn by Gfx::image). Cached per id.
+std::string App::playlistCover(const std::string &id) {
+    auto it = m_plCovers.find(id);
+    if (it != m_plCovers.end()) return it->second;
+    std::string out;
+    ytm::LocalPlaylist pl;
+    if (ytm::loadLocalPlaylist(id, pl)) {
+        std::vector<std::string> th;
+        for (auto &s : pl.items) {
+            if (s.thumb.empty() || std::find(th.begin(), th.end(), s.thumb) != th.end()) continue;
+            th.push_back(s.thumb);
+            if (th.size() == 4) break;
+        }
+        if (th.size() >= 4) { out = "collage:"; for (size_t i = 0; i < 4; i++) out += (i ? "|" : "") + th[i]; }
+        else if (!th.empty()) out = th[0];
+    }
+    m_plCovers[id] = out;
+    return out;
+}
+
 void App::localPlaylistsChanged() {
     m_localPls = ytm::listLocalPlaylists();
+    m_plCovers.clear();
     exportOverlayLibrary();
 }
 
@@ -1094,7 +1117,7 @@ void App::addToPlaylistMenu(const ytm::Item &item) {
         opts.push_back({name, [this, id, name, item] {
             ytm::Item it = item;
             it.params.clear();
-            if (ytm::addToLocalPlaylist(id, it)) toast(i18n::trf("playlist.added", name));
+            if (ytm::addToLocalPlaylist(id, it)) { toast(i18n::trf("playlist.added", name)); m_plCovers.erase(id); }
             else toast(T("toast.failed"));
         }});
     }
@@ -1247,18 +1270,34 @@ void App::drawSpinner(int cx, int cy, int r) {
     }
 }
 
+// accent == "cover": follow the most vivid colour of the playing song's cover.
+void App::updateCoverAccent() {
+    if (cfg.accent != "cover") return;
+    Color target = accentColor("red"), c;
+    if (status.queue_index >= 0 && status.track.thumb[0]) {
+        std::string src = status.track.thumb;
+        if (gfx.imageVivid(src, c)) target = c;
+        else if (!gfx.imageColor(src, c)) gfx.image(src, -100, -100, 1, 1, th.surface);   // make sure it is loading
+    }
+    auto step = [](uint8_t a, uint8_t b) { int d = (int)b - a; return (uint8_t)(a + (d > 0 ? std::max(1, d / 8) : d < 0 ? std::min(-1, d / 8) : 0)); };
+    th.accent = Color{step(th.accent.r, target.r), step(th.accent.g, target.g), step(th.accent.b, target.b), 255};
+    int lum = (th.accent.r * 299 + th.accent.g * 587 + th.accent.b * 114) / 1000;
+    th.accentText = lum > 150 ? rgb(0x0B0B0B) : rgb(0xFFFFFF);
+}
+
 void App::draw() {
     m_hits.clear();
     // UI scale applies to the main shell; full-screen pages (setup, player)
     // are designed for the native 1280x720 canvas.
     {
         ViewPtr tv = top();
-        bool native = tv && (tv->modal() || tv->fullscreen());
+        bool native = tv && tv->modal();
         float sc = native ? 1.0f : std::clamp(cfg.uiScale, 80, 130) / 100.0f;
         m_frameScale = sc;
         gfx.setScale(sc);
         setLayout((int)std::lround(1280 / sc), (int)std::lround(720 / sc));
     }
+    updateCoverAccent();
     SDL_SetRenderDrawColor(m_renderer, th.bg.r, th.bg.g, th.bg.b, 255);
     SDL_RenderClear(m_renderer);
     // Custom wallpaper: panels become see-through so it shows between them.
@@ -1718,6 +1757,7 @@ void App::drawFooter() {
             hit(x + w / 2, kFooterY - 4, w - w / 2, 34, [this] { m_injDown = HidNpadButton_R; });
             return;
         }
+        if (glyph == "LS") { hit(x, kFooterY - 4, w, 34, [this] { m_injDown = HidNpadButton_StickL; }); return; }
         if (glyph == "RS") { hit(x, kFooterY - 4, w, 34, [this] { m_injRstick = HidNpadButton_StickRRight; }); return; }
         u64 m = mask(glyph);
         if (m) hit(x, kFooterY - 4, w, 34, [this, m] { m_injDown = m; });

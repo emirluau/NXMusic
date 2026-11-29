@@ -34,18 +34,21 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Sound effects: lo-fi, reverb, delay, pitch, chorus, deep voice, chipmunk, robot, auto-tune, 8D audio, vaporwave, telephone, underwater and karaoke (vocal remover), with adjustable strength.
 - Edit the queue: play a song next, move it up or down, or remove it.
 - Sleep timer, and the music pauses when headphones are unplugged.
+- Parental mode hides songs marked explicit, with an optional PIN to turn it off.
 
 **Library**
 - Your YouTube Music playlists, albums and artists.
 - Your Spotify playlists and liked songs. They play from YouTube Music, and every match is remembered, so a song is only looked up once.
 - Your own playlists, saved on the SD card. Import and export them as M3U files (`sdmc:/music/playlists`).
 - Share a song: a QR code opens it in YouTube Music on your phone.
+- Lyric cards: save a few lines of lyrics with the cover as an image.
+- Playlists on the SD card get a cover made from their first four songs.
 - A ♥ button that adds the current song to **Favorites**. When you are signed in to YouTube Music it also likes the song there.
 
 **Interface**
 - Synced lyrics from [LRCLIB](https://lrclib.net), falling back to YouTube Music's own lyrics, with an adjustable offset.
 - Full-screen player with audio visualizers.
-- Dark, light and OLED themes, accent colours, image and video backgrounds, adjustable UI scale.
+- Dark, light and OLED themes, accent colours (or one taken from the cover of the playing song), image and video backgrounds, adjustable UI scale (also in the full-screen player).
 - English, Turkish, German and Spanish.
 - Touch screen and controller support.
 - "Now playing" toasts through Ultrahand.
@@ -150,6 +153,11 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | **X** | Shuffle on / off. |
 | Right stick ← / → | Change the visualizer. |
 | Tap a lyric line | Jump to that part of the song. |
+| Click the left stick (**LS**) | Make a lyric card from the current line. |
+
+**Lyric card**
+
+Use ↑ / ↓ to pick the first line, **L** / **R** for how many lines to show (1–4), **Y** to change the background (cover colour, accent colour or dark) and **X** to save it as a PNG in `sdmc:/music/lyric_cards`.
 
 **Queue (press Y in the player)**
 

@@ -164,6 +164,29 @@ public:
                 [](App &app) { app.cfg.normalize = !app.cfg.normalize; app.saveConfig(); });
             toggle(T("settings.smart_shuffle"), D("smart_shuffle"), [](App &app) { return app.cfg.smartShuffle; },
                 [](App &app) { app.cfg.smartShuffle = !app.cfg.smartShuffle; app.saveConfig(); });
+            // Parental mode: hides explicit songs; an optional PIN guards turning it off.
+            toggle(T("settings.parental"), D("parental"), [](App &app) { return app.cfg.hideExplicit; },
+                [](App &app) {
+                    if (app.cfg.hideExplicit && !app.cfg.parentPin.empty() &&
+                        app.keyboard(T("settings.parental_pin_enter"), "") != app.cfg.parentPin) {
+                        app.toast(T("settings.parental_pin_wrong"));
+                        return;
+                    }
+                    app.cfg.hideExplicit = !app.cfg.hideExplicit;
+                    app.saveConfig();
+                    app.reloadLibrary();
+                });
+            action(T("settings.parental_pin"), D("parental_pin"),
+                [](App &app) { return app.cfg.parentPin.empty() ? T("settings.off") : std::string("\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2"); },
+                [](App &app) {
+                    if (!app.cfg.parentPin.empty() && app.keyboard(T("settings.parental_pin_enter"), "") != app.cfg.parentPin) {
+                        app.toast(T("settings.parental_pin_wrong"));
+                        return;
+                    }
+                    app.cfg.parentPin = app.keyboard(T("settings.parental_pin_new"), "");
+                    app.saveConfig();
+                    app.toast(app.cfg.parentPin.empty() ? T("settings.parental_pin_cleared") : T("settings.parental_pin_set"));
+                });
             choice(T("settings.crossfade"), D("crossfade"),
                 [](App &app) { return app.cfg.crossfadeSec ? std::to_string(app.cfg.crossfadeSec) + " s" : T("settings.off"); },
                 [](App &app, int d) { app.cfg.crossfadeSec = std::clamp(app.cfg.crossfadeSec + d, 0, 12); app.saveConfig(); });

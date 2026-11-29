@@ -30,6 +30,7 @@ json itemToJson(const Item &i) {
     else if (!i.subtitle.empty()) j["artist"] = i.subtitle;
     if (!i.album.empty()) j["album"] = i.album;
     if (!i.thumb.empty()) j["thumb"] = i.thumb;
+    if (i.explicit_) j["explicit"] = true;
     if (!i.videoId.empty()) j["videoId"] = i.videoId;
     if (!i.localPath.empty()) j["path"] = i.localPath;
     if (!i.spotifyId.empty()) j["spotifyId"] = i.spotifyId;
@@ -45,6 +46,7 @@ Item itemFromJson(const json &j) {
     i.subtitle = i.artist;
     i.album = j.value("album", "");
     i.thumb = j.value("thumb", "");
+    i.explicit_ = j.value("explicit", false);
     i.videoId = j.value("videoId", "");
     i.localPath = j.value("path", "");
     i.spotifyId = j.value("spotifyId", "");

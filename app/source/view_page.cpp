@@ -79,6 +79,13 @@ void PageView::selectChip(App &app, int idx) {
     load(app);
 }
 
+// Parental mode: drop songs marked explicit.
+static void filterExplicit(const App &app, ytm::Page &p) {
+    if (!app.cfg.hideExplicit) return;
+    for (auto &sh : p.shelves)
+        sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(), [](const ytm::Item &i) { return i.explicit_; }), sh.items.end());
+}
+
 void PageView::load(App &app) {
     m_loading = true;
     unsigned gen = ++m_gen;
@@ -86,7 +93,7 @@ void PageView::load(App &app) {
     auto result = std::make_shared<ytm::Page>();
     int chip = m_chip;
     Loader loader = m_loader;
-    auto run = [&app, loader, chip, result] { *result = loader(app, chip); };
+    auto run = [&app, loader, chip, result] { *result = loader(app, chip); filterExplicit(app, *result); };
     auto done = [this, weak, gen, result] {
                   if (weak.expired() || gen != m_gen) return;
                   m_loading = false;
@@ -108,7 +115,7 @@ void PageView::loadMore(App &app) {
     std::string token = m_page.continuation;
     std::weak_ptr<View> weak = shared_from_this();
     auto result = std::make_shared<ytm::Page>();
-    app.async([&app, token, result] { *result = app.yt.continuation(token); },
+    app.async([&app, token, result] { *result = app.yt.continuation(token); filterExplicit(app, *result); },
               [this, weak, gen, result] {
                   if (weak.expired() || gen != m_gen) return;
                   m_loadingMore = false;

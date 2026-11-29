@@ -248,6 +248,14 @@ private:
                 if (R_SUCCEEDED(ytmcMoveInQueue((u32)idx, to))) { m_queueSel = (int)to; m_queueRev = ~0u; }
             }});
         o.push_back({T("queue.move"), [this, idx] { m_moving = idx; m_queueSel = idx; }});
+        if (m_queue[idx].id[0]) {
+            ytm::Item it;
+            it.videoId = m_queue[idx].id;
+            it.title = m_queue[idx].title;
+            it.artist = m_queue[idx].artist;
+            it.thumb = m_queue[idx].thumb;
+            o.push_back({T("share.title"), [&app, it] { app.shareItem(it); }});
+        }
         if (idx != cur)
             o.push_back({T("queue.remove"), [this, &app, idx] {
                 if (R_SUCCEEDED(ytmcRemoveFromQueue((u32)idx))) {

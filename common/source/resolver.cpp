@@ -100,7 +100,7 @@ bool tryNative(const NativeClient &c, const std::string &videoId, const Config &
     }
 
     // Only keep the parts we need: keeps memory low inside the sysmodule.
-    static const std::set<std::string> keep = {"playabilityStatus", "streamingData", "videoDetails"};
+    static const std::set<std::string> keep = {"playabilityStatus", "streamingData", "videoDetails", "playerConfig"};
     json j = json::parse(r.body,
         [](int depth, json::parse_event_t ev, json &parsed) {
             if (depth == 1 && ev == json::parse_event_t::key)
@@ -118,6 +118,16 @@ bool tryNative(const NativeClient &c, const std::string &videoId, const Config &
         return false;
     }
 
+    {
+        auto ld = j.find("playerConfig");
+        if (ld != j.end() && ld->is_object()) {
+            auto ac = ld->find("audioConfig");
+            if (ac != ld->end() && ac->is_object() && ac->contains("loudnessDb") && (*ac)["loudnessDb"].is_number()) {
+                out.loudnessDb = (*ac)["loudnessDb"].get<float>();
+                out.hasLoudness = true;
+            }
+        }
+    }
     const json *best = nullptr;
     long bestRate = 0;
     const json &fmts = j["streamingData"]["adaptiveFormats"];

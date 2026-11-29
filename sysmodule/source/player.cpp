@@ -17,6 +17,25 @@ constexpr size_t kBufferBytes  = 0x3000;                 // 3072 stereo s16 fram
 constexpr int    kBufferFrames = kBufferBytes / 4;
 
 bool fileExists(const std::string &p) { struct stat st; return stat(p.c_str(), &st) == 0; }
+
+// Only turn loud songs down (as YouTube does): no boost, so nothing clips.
+float loudnessGain(float db) { return db > 0 ? std::pow(10.0f, -std::min(db, 20.0f) / 20.0f) : 1.0f; }
+
+// loudness_db saved in a download's sidecar JSON, if any.
+bool sidecarLoudness(const std::string &id, float &db) {
+    FILE *f = fopen((std::string(ytm::kDownloadDir) + "/" + id + ".json").c_str(), "rb");
+    if (!f) return false;
+    char buf[2048];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    const char *k = strstr(buf, "\"loudness_db\"");
+    if (!k) return false;
+    k = strchr(k, ':');
+    if (!k) return false;
+    db = strtof(k + 1, nullptr);
+    return true;
+}
 }
 
 bool Player::start() {
@@ -62,9 +81,34 @@ void Player::rebuildOrder(bool keepCurrent) {
             auto it = std::find(m_order.begin(), m_order.end(), cur);
             std::iter_swap(m_order.begin(), it);
         }
+        if (m_cfg.smartShuffle) spreadArtists();
     }
     if (keepCurrent && cur >= 0) {
         m_orderPos = (int)(std::find(m_order.begin(), m_order.end(), cur) - m_order.begin());
+    }
+}
+
+// Smart shuffle: no two songs by the same (first) artist in a row, where possible.
+void Player::spreadArtists() {
+    auto key = [this](int qi) {
+        std::string a = m_queue[qi].artist;
+        a = a.substr(0, a.find(", "));
+        a = a.substr(0, a.find(" & "));
+        for (auto &c : a) c = (char)tolower((unsigned char)c);
+        return a;
+    };
+    int n = (int)m_order.size();
+    std::vector<std::string> k(n);
+    for (int i = 0; i < n; i++) k[i] = key(m_order[i]);
+    for (int i = 1; i < n; i++) {
+        if (k[i].empty() || k[i] != k[i - 1]) continue;
+        for (int j = i + 1; j < n; j++) {
+            if (k[j] == k[i - 1]) continue;
+            if (i + 1 < n && j != i + 1 && k[j] == k[i + 1]) continue;
+            std::swap(m_order[i], m_order[j]);
+            std::swap(k[i], k[j]);
+            break;
+        }
     }
 }
 
@@ -640,12 +684,14 @@ bool Player::openTrack(const YtmTrack &t, std::unique_ptr<Decoder> &dec, std::st
     }
     // Prefer a downloaded copy.
     std::string local = std::string(ytm::kDownloadDir) + "/" + t.id + ".webm";
-    if (fileExists(local)) {
-        dec = openLocalFile(local, err);
-        if (dec) return true;
-    }
     ytm::Config cfg;
     { std::lock_guard<std::mutex> lk(m_mtx); cfg = m_cfg; }
+    if (fileExists(local)) {
+        dec = openLocalFile(local, err);
+        float db = 0;
+        if (dec && cfg.normalize && sidecarLoudness(t.id, db)) dec->gain = loudnessGain(db);
+        if (dec) return true;
+    }
     ytm::StreamInfo info;
     if (!ytm::resolveStream(t.id, cfg, info)) { err = info.error; return false; }
 
@@ -665,6 +711,7 @@ bool Player::openTrack(const YtmTrack &t, std::unique_ptr<Decoder> &dec, std::st
         if (slot == raw) slot = nullptr;
         return false;
     }
+    if (cfg.normalize && info.hasLoudness) dec->gain = loudnessGain(info.loudnessDb);
     return true;
 }
 
@@ -1001,6 +1048,7 @@ void Player::run() {
             }
             int cf = (int)fbuf.size() / 2;
             if (cf == 0) break;
+            if (dec->gain != 1.0f) for (auto &s : fbuf) s *= dec->gain;
             if (outDec) {
                 // Mix in the outgoing song (equal-power fade).
                 while ((int)obuf.size() < cf * 2 && !outEnded) {
@@ -1015,8 +1063,9 @@ void Player::run() {
                     fbuf[i * 2] *= gin;
                     fbuf[i * 2 + 1] *= gin;
                     if (i < on) {
-                        fbuf[i * 2] += obuf[i * 2] * gout;
-                        fbuf[i * 2 + 1] += obuf[i * 2 + 1] * gout;
+                        float og = gout * outDec->gain;
+                        fbuf[i * 2] += obuf[i * 2] * og;
+                        fbuf[i * 2 + 1] += obuf[i * 2 + 1] * og;
                     }
                 }
                 obuf.erase(obuf.begin(), obuf.begin() + on * 2);

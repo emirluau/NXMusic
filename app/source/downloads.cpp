@@ -2,6 +2,9 @@
 #include "ytm/resolver.hpp"
 #include "ytm/http.hpp"
 #include "json.hpp"
+#include "local_tags.hpp"
+#include "i18n.hpp"
+#include <map>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <algorithm>
@@ -175,6 +178,7 @@ bool DownloadManager::runJob(DownloadJob &job, const ytm::Config &cfg) {
         {"id", id}, {"title", job.item.title}, {"artist", job.item.artist.empty() ? job.item.subtitle : job.item.artist},
         {"album", job.item.album}, {"duration_ms", job.item.durationMs ? job.item.durationMs : info.durationMs},
     };
+    if (info.hasLoudness) meta["loudness_db"] = info.loudnessDb;
     std::string thumbUrl = job.item.thumb;
     if (!thumbUrl.empty()) {
         ytm::http::Request req;
@@ -242,7 +246,17 @@ std::vector<ytm::Item> DownloadManager::list() {
     return out;
 }
 
-std::vector<ytm::Item> DownloadManager::scanMusicFolder() {
+namespace {
+std::mutex g_musicScanMtx;
+std::vector<ytm::Item> g_musicScan;
+bool g_musicScanned = false;
+}
+
+std::vector<ytm::Item> DownloadManager::scanMusicFolder(bool cached) {
+    {
+        std::lock_guard<std::mutex> lk(g_musicScanMtx);
+        if (cached && g_musicScanned) return g_musicScan;
+    }
     std::vector<ytm::Item> out;
     std::function<void(const std::string &, int)> scan = [&](const std::string &dir, int depth) {
         if (depth > 5 || out.size() > 3000) return;
@@ -259,10 +273,14 @@ std::vector<ytm::Item> DownloadManager::scanMusicFolder() {
             ytm::Item it;
             it.type = ytm::ItemType::Song;
             it.localPath = path;
-            it.title = name.substr(0, name.rfind('.'));
             std::string folder = dir.substr(dir.rfind('/') + 1);
-            it.subtitle = folder + " \xE2\x80\xA2 " + ext;
-            it.album = folder;
+            LocalTags tags;
+            readLocalTags(path, tags);
+            it.title = tags.title.empty() ? name.substr(0, name.rfind('.')) : tags.title;
+            it.artist = tags.artist;
+            it.album = tags.album.empty() ? folder : tags.album;
+            it.params = dir;   // folder, for browsing by folder
+            it.subtitle = (tags.artist.empty() ? folder : tags.artist) + " \xE2\x80\xA2 " + (tags.album.empty() ? ext : tags.album);
             // Cover art: folder.jpg / cover.jpg next to the file.
             for (const char *c : {"/cover.jpg", "/folder.jpg", "/Cover.jpg", "/Folder.jpg"}) {
                 struct stat st;
@@ -277,5 +295,44 @@ std::vector<ytm::Item> DownloadManager::scanMusicFolder() {
         for (auto &s : subdirs) scan(s, depth + 1);
     };
     scan(ytm::kMusicDir, 0);
+    std::lock_guard<std::mutex> lk(g_musicScanMtx);
+    g_musicScan = out;
+    g_musicScanned = true;
+    return out;
+}
+
+// kind: "folder" | "artist" | "album"
+static std::string groupKey(const ytm::Item &it, const std::string &kind) {
+    if (kind == "folder") return it.params;
+    if (kind == "artist") return it.artist.empty() ? std::string("?") : it.artist;
+    return it.album;
+}
+
+std::vector<ytm::Item> DownloadManager::musicGroups(const std::string &kind) {
+    auto songs = scanMusicFolder(true);
+    std::map<std::string, std::vector<const ytm::Item *>> groups;
+    for (auto &s : songs) groups[groupKey(s, kind)].push_back(&s);
+    std::vector<ytm::Item> out;
+    for (auto &g : groups) {
+        ytm::Item it;
+        it.type = kind == "artist" ? ytm::ItemType::Artist : kind == "album" ? ytm::ItemType::Album : ytm::ItemType::Playlist;
+        std::string name = g.first;
+        if (kind == "folder") name = name.size() > strlen(ytm::kMusicDir) ? name.substr(name.rfind('/') + 1) : std::string("music");
+        if (name == "?") name = T("local.unknown_artist");
+        it.title = name;
+        std::string sub = i18n::trf("page.tracks", std::to_string(g.second.size()));
+        if (kind == "album" && !g.second[0]->artist.empty()) sub = g.second[0]->artist + " \xE2\x80\xA2 " + sub;
+        if (kind == "folder") sub = g.first.substr(std::min(g.first.size(), strlen("sdmc:"))) + " \xE2\x80\xA2 " + sub;
+        it.subtitle = sub;
+        it.thumb = g.second[0]->thumb;
+        it.browseId = "nx:local:" + kind + ":" + g.first;
+        out.push_back(it);
+    }
+    return out;
+}
+
+std::vector<ytm::Item> DownloadManager::musicGroupSongs(const std::string &kind, const std::string &key) {
+    std::vector<ytm::Item> out;
+    for (auto &s : scanMusicFolder(true)) if (groupKey(s, kind) == key) out.push_back(s);
     return out;
 }

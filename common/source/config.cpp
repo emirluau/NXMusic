@@ -70,6 +70,8 @@ bool Config::load(const char *path) {
     volume      = j.value("volume", volume);
     speed       = j.value("speed", speed);
     crossfadeSec = j.value("crossfade_s", crossfadeSec);
+    normalize   = j.value("normalize", normalize);
+    smartShuffle = j.value("smart_shuffle", smartShuffle);
     updateRepo  = j.value("update_repo", updateRepo);
     autoUpdateCheck = j.value("auto_update_check", autoUpdateCheck);
     if (updateRepo.empty()) updateRepo = Config().updateRepo;
@@ -119,6 +121,8 @@ bool Config::save(const char *path) const {
     j["volume"] = volume;
     j["speed"] = speed;
     j["crossfade_s"] = crossfadeSec;
+    j["normalize"] = normalize;
+    j["smart_shuffle"] = smartShuffle;
     j["update_repo"] = updateRepo;
     j["auto_update_check"] = autoUpdateCheck;
     j["high_quality"] = highQuality;

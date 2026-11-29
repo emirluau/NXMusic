@@ -38,7 +38,9 @@ struct Config {
     // Playback
     float       volume   = 1.0f;
     float       speed    = 1.0f;       // playback speed 0.5..2.0 (pitch kept)
-    int         crossfadeSec = 0;      // 0 = off, 1..12 s overlap between songs
+    int         crossfadeSec = 0;
+    bool        normalize = true;      // even out loudness between songs (YouTube loudness data)
+    bool        smartShuffle = true;   // shuffle without the same artist twice in a row      // 0 = off, 1..12 s overlap between songs
     bool        highQuality = true;    // opus ~160k vs ~64k
     bool        downloadHighQuality = true;   // quality of offline downloads
     YtmEqConfig eq{};

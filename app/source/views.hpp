@@ -80,10 +80,12 @@ ViewPtr makeSpotifyPlaylistView(const std::string &title, const std::string &id)
 ViewPtr makeLocalPlaylistView(const std::string &title, const std::string &id);
 ViewPtr makeSetupView(bool accountsOnly);
 ViewPtr makeSpotifyPhoneView();
+ViewPtr makeLocalGroupView(const std::string &title, const std::string &kind, const std::string &key);
 ViewPtr makeBrowseView(const std::string &title, const std::string &browseId, const std::string &params = "");
 ViewPtr makeNowPlayingView();
 ViewPtr makeSettingsView();
 ViewPtr makeEqView();
 namespace updater { struct Release; }
 ViewPtr makeBugReportView(App &app);
+ViewPtr makeShareView(const ytm::Item &item);
 ViewPtr makeUpdateView(std::shared_ptr<updater::Release> rel, std::function<void()> install);

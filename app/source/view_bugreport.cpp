@@ -5,6 +5,7 @@
 #include "views.hpp"
 #include "i18n.hpp"
 #include "ytm/config.hpp"
+#include "crash.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -48,6 +49,16 @@ bool writeReport(const ytm::Config &cfg) {
     fprintf(f, "Visualizer: %s  Update source: %s\n", cfg.vizMode.c_str(), cfg.updateRepo.c_str());
     fprintf(f, "YouTube Music signed in: %s  Spotify set up: %s\n\n",
             exists(ytm::kCookieFile) ? "yes" : "no", cfg.spotifyClientId.empty() ? "no" : "yes");
+    for (const char *cf : {crash::kFile, crash::kLastFile}) {
+        if (FILE *c = fopen(cf, "r")) {
+            fprintf(f, "---- %s ----\n", cf);
+            char cb[512];
+            while (fgets(cb, sizeof(cb), c)) fputs(cb, f);
+            fclose(c);
+            fprintf(f, "\n");
+            break;
+        }
+    }
     fprintf(f, "---- log (last lines, sign-in details removed) ----\n");
     if (FILE *lg = fopen(ytm::kLogFile, "r")) {
         std::deque<std::string> tail;
@@ -114,6 +125,31 @@ private:
     std::string m_url;
 };
 
+// "Share": a QR code with the song's YouTube Music link.
+class ShareView : public View {
+public:
+    explicit ShareView(const ytm::Item &it) : m_item(it), m_url("https://music.youtube.com/watch?v=" + it.videoId) {}
+    std::string title() override { return T("share.title"); }
+    bool handleInput(App &, const Input &) override { return false; }
+    void draw(App &app, int top) override {
+        Gfx &g = app.gfx;
+        const Theme &th = app.th;
+        int qs = 300, qx = kContentX + 24, qy = top + 20;
+        g.qr(m_url, qx, qy, qs);
+        int tx = qx + qs + 40, tw = kContentX + kContentW - tx - 16;
+        g.image(m_item.thumb, tx, qy, 120, 120, th.surface);
+        g.text(m_item.title, tx, qy + 140, 26, th.text, tw);
+        g.text(m_item.artist.empty() ? m_item.subtitle : m_item.artist, tx, qy + 178, 19, th.textDim, tw);
+        g.text(T("share.scan"), tx, qy + 222, 18, th.textDim, tw);
+        g.text(m_url, tx, qy + 254, 15, th.accent, tw);
+    }
+private:
+    ytm::Item m_item;
+    std::string m_url;
+};
+
 } // namespace
+
+ViewPtr makeShareView(const ytm::Item &item) { return std::make_shared<ShareView>(item); }
 
 ViewPtr makeBugReportView(App &app) { return std::make_shared<BugReportView>(app); }

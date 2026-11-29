@@ -15,6 +15,7 @@ public:
     virtual int      read(int16_t *out, int maxFrames) = 0;
     virtual bool     seekMs(uint32_t ms) = 0;
     virtual uint32_t durationMs() const = 0;
+    float gain = 1.0f;   // loudness normalization, applied by the player
 };
 
 // WebM (Matroska) container with an Opus track - what YouTube serves (itag 249/250/251).

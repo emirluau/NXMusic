@@ -57,6 +57,7 @@ private:
     bool openTrack(const YtmTrack &t, std::unique_ptr<Decoder> &dec, std::string &err, bool preload = false);
     void onTrackEnded();                       // call with lock held
     void rebuildOrder(bool keepCurrent);       // call with lock held
+    void spreadArtists();                      // smart shuffle, lock held
     void persistAudioSettings();
     void fetchAutoRadio(const std::string &videoId);
     void fetchPlaylist(const std::string &playlistId);

@@ -19,7 +19,9 @@ struct StreamInfo {
     int64_t     contentLength = -1;
     uint32_t    durationMs = 0;
     std::string via;             // "native"
-    bool        isMusicVideo = false;   // has a real video (not just a still cover)
+    bool        isMusicVideo = false;
+    bool        hasLoudness = false;
+    float       loudnessDb = 0;      // how much louder than YouTube's reference level (dB)   // has a real video (not just a still cover)
     std::string error;
 };
 

@@ -134,6 +134,8 @@ public:
     void switchSection(int idx);
     void openNowPlaying(int mode = -1);
     void localPlaylistsChanged();
+    void importM3uMenu();                     // pick an .m3u under sdmc:/music, make a local playlist
+    void shareItem(const ytm::Item &item);    // QR code with the song link
     void newLocalPlaylist(const ytm::Item *first);
     void addToPlaylistMenu(const ytm::Item &item);   // -1 keep, 0 lyrics, 1 queue
     int npMode = -1;
@@ -187,6 +189,7 @@ public:
     void likeCurrent();
     void checkForUpdate(bool automatic = false);   // automatic: silent unless an update is found
     bool m_autoUpdateChecked = false;
+    bool m_crashChecked = false;
     bool ensureService();
 
     // ---- drawing helpers shared by views

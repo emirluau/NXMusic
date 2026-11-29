@@ -1,5 +1,7 @@
 #include "ytm/playlists.hpp"
 #include "app.hpp"
+#include "m3u.hpp"
+#include "crash.hpp"
 #include "updater.hpp"
 #include "views.hpp"
 #include "ytm/http.hpp"
@@ -340,6 +342,7 @@ void App::sidebarActivate() {
     if (it.browseId == "nx:signin") { openSetup(true); return; }
     if (it.browseId == "nx:spotify") { switchSection(SecSpotify); return; }
     if (it.browseId == "nx:newpl") { newLocalPlaylist(nullptr); return; }
+    if (it.browseId == "nx:importm3u") { importM3uMenu(); return; }
     if (it.browseId.rfind("lp:", 0) == 0) { openItem(it); return; }
     if (it.browseId.rfind("nx:offline", 0) == 0) {
         switchSection(SecOffline);
@@ -365,6 +368,7 @@ std::vector<ytm::Item> App::libraryEntries() {
         special(T("offline.downloads"), T("library.downloads_sub"), "nx:offline0");
         special(T("offline.sdcard"), ytm::kMusicDir, "nx:offline1");
         special(T("playlist.new"), T("playlist.new_sub"), "nx:newpl");
+        special(T("m3u.import"), m3u::kDir, "nx:importm3u");
         for (auto &pl : m_localPls) {
             ytm::Item it;
             it.type = ytm::ItemType::Playlist;
@@ -700,6 +704,16 @@ void App::pollStatus() {
     online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &st)) && st == NifmInternetConnectionStatus_Connected;
     // Back online after being offline: sign-in and library were not loaded, retry them.
     if (online && !m_wasOnline && m_sessionLoaded && !loggedIn) reloadSession();
+    // Crashed last time: offer a bug report (once).
+    if (!m_crashChecked && m_sessionLoaded && cfg.setupDone) {
+        m_crashChecked = true;
+        std::string text;
+        if (crash::pending(text)) {
+            ytm::logf("previous run crashed:\n%s", text.c_str());
+            menu(T("crash.title"), {{T("bug.title"), [this] { push(makeBugReportView(*this)); crash::archive(); }},
+                                    {T("dialog.cancel"), [] { crash::archive(); }}});
+        }
+    }
     // Once per start: look for a new release in the background.
     if (!m_autoUpdateChecked && online && m_sessionLoaded && cfg.setupDone && cfg.autoUpdateCheck) {
         m_autoUpdateChecked = true;
@@ -856,6 +870,14 @@ void App::enqueue(const std::vector<ytm::Item> &items) {
 }
 
 void App::playCollection(const ytm::Item &item, bool shuffle) {
+    if (item.browseId.rfind("nx:local:", 0) == 0) {
+        std::string rest = item.browseId.substr(9);
+        size_t c = rest.find(':');
+        auto songs = DownloadManager::musicGroupSongs(rest.substr(0, c), rest.substr(c + 1));
+        if (songs.empty()) { toast(T("toast.nothing_to_play")); return; }
+        playItems(songs, 0, shuffle);
+        return;
+    }
     if (item.browseId.rfind("lp:", 0) == 0) {
         ytm::LocalPlaylist pl;
         if (!ytm::loadLocalPlaylist(item.browseId.substr(3), pl) || pl.items.empty()) { toast(T("toast.nothing_to_play")); return; }
@@ -936,6 +958,12 @@ void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context,
         return;
     }
     if (item.browseId.rfind("lp:", 0) == 0) { push(makeLocalPlaylistView(item.title, item.browseId.substr(3))); return; }
+    if (item.browseId.rfind("nx:local:", 0) == 0) {   // SD card music: a folder / artist / album
+        std::string rest = item.browseId.substr(9);
+        size_t c = rest.find(':');
+        push(makeLocalGroupView(item.title, rest.substr(0, c), rest.substr(c + 1)));
+        return;
+    }
     if (!item.browseId.empty()) { push(makeBrowseView(item.title, item.browseId, item.params)); return; }
     if (!item.playlistId.empty()) { playRadio(item); return; }
     toast(T("toast.unsupported"));
@@ -946,6 +974,34 @@ void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context,
 void App::localPlaylistsChanged() {
     m_localPls = ytm::listLocalPlaylists();
     exportOverlayLibrary();
+}
+
+void App::importM3uMenu() {
+    auto files = m3u::findFiles();
+    if (files.empty()) { toast(i18n::trf("m3u.none", ytm::kMusicDir)); return; }
+    std::vector<MenuOption> o;
+    for (auto &f : files) {
+        std::string shown = f.substr(f.rfind('/') + 1);
+        o.push_back({shown, [this, f] {
+            std::string name;
+            std::vector<ytm::Item> items;
+            if (!m3u::importFile(f, name, items)) { toast(T("m3u.failed")); return; }
+            std::string id = ytm::createLocalPlaylist(name);
+            ytm::LocalPlaylist pl;
+            if (id.empty() || !ytm::loadLocalPlaylist(id, pl)) { toast(T("toast.failed")); return; }
+            pl.items = items;
+            ytm::saveLocalPlaylist(pl);
+            localPlaylistsChanged();
+            toast(i18n::trf("m3u.imported", name + " (" + std::to_string(items.size()) + ")"));
+        }});
+    }
+    o.push_back({T("dialog.cancel"), nullptr});
+    menu(T("m3u.import"), o);
+}
+
+void App::shareItem(const ytm::Item &item) {
+    if (item.videoId.empty()) { toast(T("share.unavailable")); return; }
+    push(makeShareView(item));
 }
 
 void App::newLocalPlaylist(const ytm::Item *first) {
@@ -1001,6 +1057,7 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
             }
         }
         if (!item.videoId.empty()) opts.push_back({T("action.radio"), [this, item] { playRadio(item); }});
+        if (!item.videoId.empty()) opts.push_back({T("share.title"), [this, item] { shareItem(item); }});
         if (!item.videoId.empty() && !DownloadManager::isDownloaded(item.videoId))
             opts.push_back({T("action.download"), [this, item] { dl.enqueue(item); toast(T("toast.download_queued")); }});
         if (!item.videoId.empty() && DownloadManager::isDownloaded(item.videoId))
@@ -1017,7 +1074,8 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
             }});
     } else {
         if (!item.browseId.empty()) opts.push_back({T("action.open"), [this, item] { openItem(item); }});
-        if (item.type == ItemType::Album || item.type == ItemType::Playlist || item.type == ItemType::Radio) {
+        bool localGroup = item.browseId.rfind("nx:local:", 0) == 0;
+        if (item.type == ItemType::Album || item.type == ItemType::Playlist || item.type == ItemType::Radio || localGroup) {
             opts.push_back({T("action.play"), [this, item] { if (item.type == ItemType::Radio) playRadio(item); else playCollection(item, false); }});
             opts.push_back({T("action.shuffle"), [this, item] { playCollection(item, true); }});
         }
@@ -1029,6 +1087,11 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
                 ytm::LocalPlaylist pl;
                 if (ytm::loadLocalPlaylist(id, pl)) { pl.name = n; ytm::saveLocalPlaylist(pl); localPlaylistsChanged(); }
             }});
+            opts.push_back({T("m3u.export"), [this, id] {
+                ytm::LocalPlaylist pl;
+                std::string path = ytm::loadLocalPlaylist(id, pl) ? m3u::exportPlaylist(pl) : "";
+                toast(path.empty() ? T("toast.failed") : i18n::trf("m3u.exported", path));
+            }});
             opts.push_back({T("playlist.delete"), [this, id, name] {
                 menu(name, {{T("playlist.delete"), [this, id] {
                                  ytm::deleteLocalPlaylist(id);
@@ -1038,7 +1101,7 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
                             {T("dialog.cancel"), nullptr}});
             }});
         }
-        if ((item.type == ItemType::Album || item.type == ItemType::Playlist) && !item.browseId.empty())
+        if ((item.type == ItemType::Album || item.type == ItemType::Playlist) && !item.browseId.empty() && !localGroup)
             opts.push_back({T("action.download_all"), [this, item] { downloadCollection(item); }});
         if (!item.playlistId.empty() && item.type != ItemType::Radio)
             opts.push_back({T("action.radio"), [this, item] { ytm::Item r = item; r.type = ItemType::Radio; playRadio(r); }});
@@ -1244,7 +1307,8 @@ void App::drawSidebar() {
             gfx.rrect(22, y + 4, 46, 46, 6, th.surface);
             Gfx::Icon ic = it.browseId == "nx:signin" ? Gfx::Icon::Account
                          : it.browseId == "nx:spotify" ? Gfx::Icon::Playlist
-                         : it.browseId == "nx:offline0" ? Gfx::Icon::Download : Gfx::Icon::Drive;
+                         : it.browseId == "nx:offline0" ? Gfx::Icon::Download
+                         : it.browseId == "nx:importm3u" ? Gfx::Icon::Playlist : Gfx::Icon::Drive;
             if (it.browseId == "nx:spotify") gfx.asset("spotify.png", 31, y + 13, 28, 28, rgb(0x1ED760));
             else gfx.icon(ic, 33, y + 15, 24, th.accent);
         } else {

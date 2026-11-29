@@ -160,14 +160,19 @@ public:
                            done.title = T("offline.downloaded");
                            done.items = DownloadManager::list();
                            if (!done.items.empty()) p.shelves.push_back(done);
-                       } else {
+                       } else if (chip == 1) {
                            ytm::Shelf files;
                            files.items = DownloadManager::scanMusicFolder();
                            if (!files.items.empty()) p.shelves.push_back(files);
+                       } else {
+                           static const char *kinds[] = {"folder", "artist", "album"};
+                           ytm::Shelf groups;
+                           groups.items = DownloadManager::musicGroups(kinds[std::min(chip - 2, 2)]);
+                           if (!groups.items.empty()) p.shelves.push_back(groups);
                        }
                        return p;
                    },
-                   {T("offline.downloads"), T("offline.sdcard")}) {
+                   {T("offline.downloads"), T("offline.sdcard"), T("local.folders"), T("local.artists"), T("local.albums")}) {
         autoRefresh = true;
         localLoader = true;      // SD card only: don't wait behind network jobs
         emptyText = T("offline.empty");
@@ -180,6 +185,19 @@ ViewPtr makeHomeView() { return std::make_shared<HomeView>(); }
 ViewPtr makeSearchView() { return std::make_shared<SearchView>(); }
 ViewPtr makeLibraryView() { return std::make_shared<LibraryView>(); }
 ViewPtr makeOfflineView() { return std::make_shared<OfflineView>(); }
+
+ViewPtr makeLocalGroupView(const std::string &title, const std::string &kind, const std::string &key) {
+    auto v = std::make_shared<PageView>(title, [kind, key, title](App &, int) {
+        ytm::Page p;
+        p.title = title;
+        ytm::Shelf s;
+        s.items = DownloadManager::musicGroupSongs(kind, key);
+        if (!s.items.empty()) { p.thumb = s.items[0].thumb; p.shelves.push_back(s); }
+        return p;
+    }, std::vector<std::string>{}, true);
+    v->localLoader = true;
+    return v;
+}
 
 ViewPtr makeBrowseView(const std::string &title, const std::string &browseId, const std::string &params) {
     return std::make_shared<PageView>(title, [browseId, params](App &app, int) { return app.yt.browse(browseId, params); },

@@ -34,7 +34,10 @@ public:
     // Downloaded tracks as playable items (localPath set, videoId kept).
     static std::vector<ytm::Item> list();
     // Audio files under sdmc:/music (recursive).
-    static std::vector<ytm::Item> scanMusicFolder();
+    static std::vector<ytm::Item> scanMusicFolder(bool cached = false);
+    // Songs under sdmc:/music grouped by "folder", "artist" or "album" (items open "nx:local:<kind>:<key>").
+    static std::vector<ytm::Item> musicGroups(const std::string &kind);
+    static std::vector<ytm::Item> musicGroupSongs(const std::string &kind, const std::string &key);
 
 private:
     void loop();

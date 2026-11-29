@@ -480,5 +480,7 @@
   "share.unavailable": "Bu şarkı paylaşılamıyor",
   "crash.title": "NXMusic geçen sefer bir hata yüzünden kapandı",
   "settings.animations": "Animasyonlar",
-  "settings.desc.animations": "Ekranlar arasında kayarak ve solarak geçiş"
+  "settings.desc.animations": "Ekranlar arasında kayarak ve solarak geçiş",
+  "local.browse": "Göz at",
+  "local.songs": "Şarkılar"
 }

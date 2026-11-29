@@ -173,6 +173,13 @@ void App::pollInput(Input &in) {
         m_repeatHeld = 0;
     }
 
+    // Footer hints tapped last frame act like the button.
+    if (m_injDown || m_injRstick) {
+        in.down |= m_injDown;
+        in.rep |= m_injDown;
+        in.rstick |= m_injRstick;
+        m_injDown = m_injRstick = 0;
+    }
     HidTouchScreenState ts{};
     auto sc = [this](int v) { return (int)(v / m_frameScale); };
     if (hidGetTouchScreenStates(&ts, 1) && ts.count > 0) {
@@ -1013,6 +1020,10 @@ void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context,
         return;
     }
     if (item.browseId.rfind("lp:", 0) == 0) { push(makeLocalPlaylistView(item.title, item.browseId.substr(3))); return; }
+    if (item.browseId.rfind("nx:localcat:", 0) == 0) {   // SD card: list of folders / artists / albums
+        push(makeLocalCategoryView(item.title, item.browseId.substr(12)));
+        return;
+    }
     if (item.browseId.rfind("nx:local:", 0) == 0) {   // SD card music: a folder / artist / album
         std::string rest = item.browseId.substr(9);
         size_t c = rest.find(':');
@@ -1129,6 +1140,11 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
             }});
     } else {
         if (!item.browseId.empty()) opts.push_back({T("action.open"), [this, item] { openItem(item); }});
+        if (item.browseId.rfind("nx:localcat:", 0) == 0) {   // Folders / Artists / Albums: only open
+            opts.push_back({T("dialog.cancel"), nullptr});
+            menu(item.title, opts);
+            return;
+        }
         bool localGroup = item.browseId.rfind("nx:local:", 0) == 0;
         if (item.type == ItemType::Album || item.type == ItemType::Playlist || item.type == ItemType::Radio || localGroup) {
             opts.push_back({T("action.play"), [this, item] { if (item.type == ItemType::Radio) playRadio(item); else playCollection(item, false); }});
@@ -1516,7 +1532,7 @@ void App::drawPlayerBar() {
     bool has = s.queue_index >= 0;
     // left: cover + title
     if (has) gfx.image(s.track.thumb, 16, y + 8, 50, 50, th.surface);
-    else { gfx.rrect(16, y + 8, 50, 50, 6, th.surface); gfx.asset("logo_mask.png", 25, y + 16, 282 * 34 / 309, 34, th.textFaint); }
+    else gfx.asset("placeholder.png", 16, y + 8, 50, 50);
     std::string title = has ? s.track.title : T("player.nothing");
     std::string sub = has ? std::string(s.track.artist) : (!service ? T("status.no_service") : std::string());
     gfx.text(title, 80, y + 11, 17, th.text, 250);
@@ -1667,7 +1683,7 @@ void App::drawFooter() {
     // Left: media shortcuts that work from every screen.
     int lx = 18;
     auto shortcut = [&](const std::string &glyph, Gfx::Icon icon, const std::string &label) {
-        int gw;
+        int gw, x0 = lx;
         if (glyph == "RS") {
             gw = gfx.measure("RS", 12) + 12;
             gfx.rrect(lx, y + 3, gw, 20, 10, th.textDim);
@@ -1677,6 +1693,34 @@ void App::drawFooter() {
         gfx.icon(icon, lx, y + 4, 16, th.textDim);
         lx += 20;
         lx += gfx.text(label, lx, y + 4, 15, th.textDim) + 18;
+        u64 m = glyph == "RS" ? (u64)HidNpadButton_StickR : glyph == GLYPH_ZL ? (u64)HidNpadButton_ZL
+              : glyph == GLYPH_ZR ? (u64)HidNpadButton_ZR : (u64)HidNpadButton_Minus;
+        hit(x0, y - 4, lx - x0 - 10, 34, [this, m] { m_injDown = m; });
+    };
+    // Tapping a hint presses its button (on the next frame).
+    auto tapButton = [this](const std::string &glyph, int x, int w) {
+        auto mask = [](const std::string &gl) -> u64 {
+            if (gl == GLYPH_A) return HidNpadButton_A;
+            if (gl == GLYPH_B) return HidNpadButton_B;
+            if (gl == GLYPH_X) return HidNpadButton_X;
+            if (gl == GLYPH_Y) return HidNpadButton_Y;
+            if (gl == GLYPH_L) return HidNpadButton_L;
+            if (gl == GLYPH_R) return HidNpadButton_R;
+            if (gl == GLYPH_ZL) return HidNpadButton_ZL;
+            if (gl == GLYPH_ZR) return HidNpadButton_ZR;
+            if (gl == GLYPH_PLUS) return HidNpadButton_Plus;
+            if (gl == GLYPH_MINUS) return HidNpadButton_Minus;
+            if (gl == GLYPH_DPAD) return HidNpadButton_Right;
+            return 0;
+        };
+        if (glyph == GLYPH_L GLYPH_R) {   // two buttons in one hint: left half L, right half R
+            hit(x, kFooterY - 4, w / 2, 34, [this] { m_injDown = HidNpadButton_L; });
+            hit(x + w / 2, kFooterY - 4, w - w / 2, 34, [this] { m_injDown = HidNpadButton_R; });
+            return;
+        }
+        if (glyph == "RS") { hit(x, kFooterY - 4, w, 34, [this] { m_injRstick = HidNpadButton_StickRRight; }); return; }
+        u64 m = mask(glyph);
+        if (m) hit(x, kFooterY - 4, w, 34, [this, m] { m_injDown = m; });
     };
     bool playing = status.state == YtmState_Playing;
     shortcut(GLYPH_ZL, Gfx::Icon::Prev, T("hint.prev"));
@@ -1689,6 +1733,7 @@ void App::drawFooter() {
         int w = gfx.text(hints[i].second, x, y + 4, 15, th.textDim, 0, Align::Right);
         x -= w + 5;
         int gw = gfx.text(hints[i].first, x, y + 2, 19, th.textDim, 0, Align::Right);
+        tapButton(hints[i].first, x - gw - 4, gw + w + 12);
         x -= gw + 20;
         if (x < lx + 40) break;
     }

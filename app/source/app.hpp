@@ -259,6 +259,7 @@ private:
 
     PadState m_pad{};
     u64  m_repeatStart = 0, m_lastRepeat = 0, m_repeatHeld = 0;
+    u64  m_injDown = 0, m_injRstick = 0;   // button press from a tapped footer hint
     bool m_touchDown = false;
     int  m_touchX = 0, m_touchY = 0;
     int  m_touchLastX = 0, m_touchLastY = 0;

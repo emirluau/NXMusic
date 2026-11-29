@@ -480,5 +480,7 @@
   "share.unavailable": "This song cannot be shared",
   "crash.title": "NXMusic closed because of an error last time",
   "settings.animations": "Animations",
-  "settings.desc.animations": "Slide and fade between screens"
+  "settings.desc.animations": "Slide and fade between screens",
+  "local.browse": "Browse",
+  "local.songs": "Songs"
 }

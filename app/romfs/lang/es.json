@@ -132,5 +132,7 @@
   "share.unavailable": "Esta canción no se puede compartir",
   "crash.title": "NXMusic se cerró por un error la última vez",
   "settings.animations": "Animaciones",
-  "settings.desc.animations": "Transiciones entre pantallas"
+  "settings.desc.animations": "Transiciones entre pantallas",
+  "local.browse": "Explorar",
+  "local.songs": "Canciones"
 }

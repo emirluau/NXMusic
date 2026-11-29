@@ -24,7 +24,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 
 **Playback**
 - Streams from YouTube Music without an account. Signing in unlocks your library, likes and personal mixes.
-- Plays local files from `sdmc:/music` (MP3, FLAC, WAV, Opus, WebM) with their tags and embedded cover art. Browse them by song, folder, artist or album.
+- Plays local files from `sdmc:/music` (MP3, FLAC, WAV, Opus, WebM) with their tags and embedded cover art. Browse them by song, or open **SD card → Browse** for folders, artists and albums.
 - Downloads songs and whole playlists for offline listening, in high quality or data-saver quality. When the connection drops, an **Offline** badge appears and it skips to songs that play offline.
 - Crossfade between songs (1–12 s) and gapless playback.
 - Playback speed from 0.5× to 2.0× that keeps the pitch the same, which is handy for podcasts.
@@ -126,7 +126,7 @@ The screen has four areas: the **sidebar** on the left, the **top bar** (back, s
 | **X** | Refresh the page. |
 | **L** / **R** | Switch tabs (chips) on a page, or the library tabs in the sidebar. |
 | **ZR** | Open search on pages that have it. |
-| Touch screen | Tap anything. Drag to scroll pages, lists, lyrics and the queue; swipe a row of cards sideways. |
+| Touch screen | Tap anything, including the button hints at the bottom of the screen. Drag to scroll pages, lists, lyrics and the queue; swipe a row of cards sideways. |
 
 **Playback (from any screen)**
 

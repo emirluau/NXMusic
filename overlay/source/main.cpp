@@ -1,6 +1,7 @@
 // NXMusic Tesla overlay: control background playback from anywhere.
 #define TESLA_INIT_IMPL
 #include <tesla.hpp>
+#include "placeholder_cover.h"
 #include <cstdio>
 #include <string>
 #include "ytm/client.h"
@@ -260,8 +261,9 @@ public:
         list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
             const YtmStatus &s = g_status;
             if (s.queue_index < 0) {
-                r->drawString("Nothing is playing", false, x + 5, y + 35, 22, r->a(0xFFFF));
-                r->drawString("Open NXMusic to pick music", false, x + 5, y + 62, 16, r->a(0xFAAA));
+                r->drawBitmap(x + 5, y + 6, kCover, kCover, kPlaceholderCover);
+                r->drawString("Nothing is playing", false, x + 5 + kCover + 12, y + 32, 21, r->a(0xFFFF));
+                r->drawString("Open NXMusic to pick music", false, x + 5 + kCover + 12, y + 58, 16, r->a(0xFAAA));
                 return;
             }
             s32 tx = x + 5;
@@ -269,8 +271,7 @@ public:
                 r->drawBitmap(x + 5, y + 6, kCover, kCover, g_cover.data());
                 tx = x + 5 + kCover + 12;
             } else {
-                r->drawRect(x + 5, y + 6, kCover, kCover, r->a(0xF333));
-                r->drawString("\u266B", false, x + 5 + 22, y + 48, 26, r->a(g_accent));
+                r->drawBitmap(x + 5, y + 6, kCover, kCover, kPlaceholderCover);
                 tx = x + 5 + kCover + 12;
             }
             r->drawString(clip(s.track.title, 26).c_str(), false, tx, y + 32, 21, r->a(0xFFFF));

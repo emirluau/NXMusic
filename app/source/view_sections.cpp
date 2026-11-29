@@ -160,19 +160,34 @@ public:
                            done.title = T("offline.downloaded");
                            done.items = DownloadManager::list();
                            if (!done.items.empty()) p.shelves.push_back(done);
-                       } else if (chip == 1) {
-                           ytm::Shelf files;
-                           files.items = DownloadManager::scanMusicFolder();
-                           if (!files.items.empty()) p.shelves.push_back(files);
                        } else {
-                           static const char *kinds[] = {"folder", "artist", "album"};
-                           ytm::Shelf groups;
-                           groups.items = DownloadManager::musicGroups(kinds[std::min(chip - 2, 2)]);
-                           if (!groups.items.empty()) p.shelves.push_back(groups);
+                           ytm::Shelf files;
+                           files.title = T("local.songs");
+                           files.items = DownloadManager::scanMusicFolder();
+                           if (!files.items.empty()) {
+                               // SD card: Folders / Artists / Albums first, then every song.
+                               ytm::Shelf browse;
+                               browse.title = T("local.browse");
+                               browse.layout = ytm::ShelfLayout::Carousel;
+                               const char *kinds[] = {"folder", "artist", "album"};
+                               const char *names[] = {"local.folders", "local.artists", "local.albums"};
+                               for (int k = 0; k < 3; k++) {
+                                   auto groups = DownloadManager::musicGroups(kinds[k]);
+                                   ytm::Item it;
+                                   it.type = ytm::ItemType::Playlist;
+                                   it.title = T(names[k]);
+                                   it.subtitle = std::to_string(groups.size());
+                                   it.thumb = groups.empty() ? "" : groups[0].thumb;
+                                   it.browseId = std::string("nx:localcat:") + kinds[k];
+                                   browse.items.push_back(it);
+                               }
+                               p.shelves.push_back(browse);
+                               p.shelves.push_back(files);
+                           }
                        }
                        return p;
                    },
-                   {T("offline.downloads"), T("offline.sdcard"), T("local.folders"), T("local.artists"), T("local.albums")}) {
+                   {T("offline.downloads"), T("offline.sdcard")}) {
         autoRefresh = true;
         localLoader = true;      // SD card only: don't wait behind network jobs
         emptyText = T("offline.empty");
@@ -185,6 +200,20 @@ ViewPtr makeHomeView() { return std::make_shared<HomeView>(); }
 ViewPtr makeSearchView() { return std::make_shared<SearchView>(); }
 ViewPtr makeLibraryView() { return std::make_shared<LibraryView>(); }
 ViewPtr makeOfflineView() { return std::make_shared<OfflineView>(); }
+
+ViewPtr makeLocalCategoryView(const std::string &title, const std::string &kind) {
+    auto v = std::make_shared<PageView>(title, [kind](App &, int) {
+        ytm::Page p;
+        ytm::Shelf s;
+        s.layout = ytm::ShelfLayout::Grid;
+        s.items = DownloadManager::musicGroups(kind);
+        if (!s.items.empty()) p.shelves.push_back(s);
+        return p;
+    });
+    v->localLoader = true;
+    v->emptyText = T("offline.empty");
+    return v;
+}
 
 ViewPtr makeLocalGroupView(const std::string &title, const std::string &kind, const std::string &key) {
     auto v = std::make_shared<PageView>(title, [kind, key, title](App &, int) {

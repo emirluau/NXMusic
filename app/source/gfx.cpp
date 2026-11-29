@@ -364,7 +364,9 @@ void Gfx::imageWorker() {
 }
 
 bool Gfx::image(const std::string &src, int x, int y, int w, int h, Color placeholder, uint8_t alpha) {
-    if (src.empty()) { rect(x, y, w, h, placeholder); return false; }
+    // No cover (or it could not be loaded): the NXMusic placeholder.
+    auto noCover = [&] { rect(x, y, w, h, placeholder); asset("placeholder.png", x, y, w, h, Color{255, 255, 255, alpha}); };
+    if (src.empty()) { noCover(); return false; }
     auto it = m_images.find(src);
     if (it == m_images.end()) {
         it = m_images.emplace(src, ImageEntry{}).first;
@@ -379,6 +381,7 @@ bool Gfx::image(const std::string &src, int x, int y, int w, int h, Color placeh
         if (it == m_images.end()) { rect(x, y, w, h, placeholder); return false; }
     }
     it->second.used = m_frame;
+    if (it->second.state == 2) { noCover(); return false; }
     if (it->second.state != 1) { rect(x, y, w, h, placeholder); return false; }
     SDL_SetTextureAlphaMod(it->second.tex, alpha);
     // "cover" fit: crop the source to the destination aspect ratio.

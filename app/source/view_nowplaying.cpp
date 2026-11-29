@@ -200,20 +200,17 @@ private:
                 // Soft halo: a wide, faint blur plus a tighter one, added
                 // behind the line (no bold, white-ish like the text).
                 std::string line = m_wrapped[k].second;
-                Color gc = Color{(uint8_t)((th.text.r * 7 + th.accent.r) / 8), (uint8_t)((th.text.g * 7 + th.accent.g) / 8),
-                                 (uint8_t)((th.text.b * 7 + th.accent.b) / 8), 255};
+                Color gc = Color{(uint8_t)((th.text.r + th.accent.r) / 2), (uint8_t)((th.text.g + th.accent.g) / 2),
+                                 (uint8_t)((th.text.b + th.accent.b) / 2), 255};   // tinted, like the reference
                 g.clip(nullptr);
-                // Thin (non-bold) text loses most of its light when blurred:
-                // add each blurred layer several times so the halo shows.
-                const struct { int level, times; } passes[] = {{3, 3}, {2, 2}, {1, 1}};
-                for (auto &ps : passes)
-                    for (int t2 = 0; t2 < ps.times; t2++)
-                        app.drawBlurred(ps.level, [&](int w, int) {
-                            float k2 = w / (float)kScreenW;      // blur target is smaller than the screen
-                            SDL_RenderSetScale(app.renderer(), k2, k2);
-                            g.text(line, cx, y, kLyricSize, gc, kLyricW + 40);
-                            return true;
-                        }, nullptr, true);
+                // One soft, faint halo behind the line: wide blur, dimmed, so
+                // the white text on top stays crisp and readable.
+                app.drawBlurred(3, [&](int w, int) {
+                    float k2 = w / (float)kScreenW;          // blur target is smaller than the screen
+                    SDL_RenderSetScale(app.renderer(), k2, k2);
+                    g.text(line, cx, y, kLyricSize, gc.withAlpha(190), kLyricW + 40);
+                    return true;
+                }, nullptr, true);
                 g.clip(&clip);
             }
             g.text(m_wrapped[k].second, cx, y, kLyricSize, c, kLyricW + 40);

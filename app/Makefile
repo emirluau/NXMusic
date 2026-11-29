@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	nxmusic
 APP_TITLE	:=	NXMusic
 APP_AUTHOR	:=	emirluau, emoc4n
-APP_VERSION	:=	0.1.2
+APP_VERSION	:=	0.1.3
 ICON		:=	icon.jpg
 BUILD		:=	build
 SOURCES		:=	source ../common/source ../common/client ../third_party/qr
@@ -215,6 +215,10 @@ endif
 $(OUTPUT).elf	:	$(OFILES)
 
 $(OFILES_SRC)	: $(HFILES_BIN)
+
+# APP_VERSION is passed on the command line: rebuild the files that show it
+# when the Makefile changes, or the old version number stays in the .nro.
+app.o view_settings.o : $(TOPDIR)/Makefile
 
 #---------------------------------------------------------------------------------
 # you need a rule like this for each extension you use as binary data

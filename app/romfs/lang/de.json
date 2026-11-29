@@ -187,5 +187,8 @@
   "settings.update_channel": "Update-Kanal",
   "settings.desc.update_channel": "Nightly bietet auch Vorabversionen mit den neuesten Fehlerbehebungen und Funktionen an.",
   "settings.channel_stable": "Stabil",
-  "settings.channel_nightly": "Nightly"
+  "settings.channel_nightly": "Nightly",
+  "error.slow": "Das dauert zu lange. Prüfe deine Verbindung und versuche es erneut.",
+  "error.timeout": "Der Server hat nicht rechtzeitig geantwortet.",
+  "error.unknown": "Etwas ist schiefgelaufen."
 }

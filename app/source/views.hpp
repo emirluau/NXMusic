@@ -66,6 +66,10 @@ protected:
     bool m_showHeader;
     int  m_chip = 0;
     bool m_loading = false, m_loadingMore = false, m_loaded = false;
+    uint64_t m_loadStart = 0;
+    bool slow() const { return m_loading && nowMs() - m_loadStart > kSlowMs; }
+    static constexpr uint64_t kSlowMs = 15000;   // "taking too long" after this
+    void drawError(App &app, int cx, int cy, const std::string &reason);
     unsigned m_gen = 0;
     ytm::Page m_page;
     std::vector<Row> m_rows;

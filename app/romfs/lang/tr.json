@@ -535,5 +535,8 @@
   "settings.update_channel": "Güncelleme kanalı",
   "settings.desc.update_channel": "Nightly, en yeni düzeltme ve özellikleri içeren ön sürümleri de sunar.",
   "settings.channel_stable": "Kararlı",
-  "settings.channel_nightly": "Nightly"
+  "settings.channel_nightly": "Nightly",
+  "error.slow": "Bu çok uzun sürüyor. Bağlantını kontrol edip tekrar dene.",
+  "error.timeout": "Sunucu zamanında yanıt vermedi.",
+  "error.unknown": "Bir şeyler ters gitti."
 }

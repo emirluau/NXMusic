@@ -535,5 +535,8 @@
   "settings.update_channel": "Update channel",
   "settings.desc.update_channel": "Nightly also offers pre-release builds with the newest fixes and features.",
   "settings.channel_stable": "Stable",
-  "settings.channel_nightly": "Nightly"
+  "settings.channel_nightly": "Nightly",
+  "error.slow": "This is taking too long. Check your connection and try again.",
+  "error.timeout": "The server did not answer in time.",
+  "error.unknown": "Something went wrong."
 }

@@ -57,6 +57,7 @@ bool App::init() {
     appletHook(&m_appletHook, [](AppletHookType t, void *p) { ((App *)p)->onAppletHook(t); }, this);
 
     m_worker = std::thread([this] { workerLoop(); });
+    m_localWorker = std::thread([this] { workerLoop(true); });
     applyBackground();
     dl.setConfig(cfg);
     dl.start();
@@ -83,7 +84,9 @@ void App::shutdown() {
         m_workerRun = false;
     }
     m_jobCv.notify_all();
+    m_localCv.notify_all();
     if (m_worker.joinable()) m_worker.join();
+    if (m_localWorker.joinable()) m_localWorker.join();
     dl.stop();
     m_stack.clear();
     m_roots.clear();
@@ -451,15 +454,17 @@ void App::openSetup(bool accountsOnly) {
 
 // ------------------------------------------------------------------ utilities
 
-void App::workerLoop() {
+void App::workerLoop(bool local) {
+    auto &q = local ? m_localJobs : m_jobs;
+    auto &cv = local ? m_localCv : m_jobCv;
     while (true) {
         Job job;
         {
             std::unique_lock<std::mutex> lk(m_jobMtx);
-            m_jobCv.wait(lk, [&] { return !m_workerRun || !m_jobs.empty(); });
+            cv.wait(lk, [&] { return !m_workerRun || !q.empty(); });
             if (!m_workerRun) return;
-            job = std::move(m_jobs.front());
-            m_jobs.pop_front();
+            job = std::move(q.front());
+            q.pop_front();
         }
         m_busy++;
         try {
@@ -479,6 +484,12 @@ void App::async(std::function<void()> work, std::function<void()> done) {
     std::lock_guard<std::mutex> lk(m_jobMtx);
     m_jobs.push_back({std::move(work), std::move(done)});
     m_jobCv.notify_one();
+}
+
+void App::asyncLocal(std::function<void()> work, std::function<void()> done) {
+    std::lock_guard<std::mutex> lk(m_jobMtx);
+    m_localJobs.push_back({std::move(work), std::move(done)});
+    m_localCv.notify_one();
 }
 
 void App::toast(const std::string &msg) {
@@ -746,7 +757,10 @@ void App::checkForUpdate() {
                                  // Restart the service so the new one runs now.
                                  if (service) { ytmcShutdown(); ytmcExit(); service = false; svcSleepThread(1'500'000'000ULL); }
                                  ensureService();
-                                 menu(T("update.done"), {{T("dialog.ok"), nullptr}});
+                                 // Close the app: the new .nro is swapped in on exit
+                                 // (and at the next start, if the exit is cut short).
+                                 ytm::logf("update installed: closing the app");
+                                 m_quit = true;
                              });
                    }},
                   {T("dialog.cancel"), nullptr},

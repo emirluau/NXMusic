@@ -86,8 +86,8 @@ void PageView::load(App &app) {
     auto result = std::make_shared<ytm::Page>();
     int chip = m_chip;
     Loader loader = m_loader;
-    app.async([&app, loader, chip, result] { *result = loader(app, chip); },
-              [this, weak, gen, result] {
+    auto run = [&app, loader, chip, result] { *result = loader(app, chip); };
+    auto done = [this, weak, gen, result] {
                   if (weak.expired() || gen != m_gen) return;
                   m_loading = false;
                   m_loaded = true;
@@ -96,7 +96,9 @@ void PageView::load(App &app) {
                   m_page = std::move(*result);
                   buildRows();
                   if (oldFocus >= 0 && oldFocus < (int)m_rows.size() && m_rows[oldFocus].focusable()) m_focus = oldFocus;
-              });
+              };
+    if (localLoader) app.asyncLocal(run, done);
+    else app.async(run, done);
 }
 
 void PageView::loadMore(App &app) {

@@ -144,6 +144,9 @@ public:
 
     // ---- utilities
     void async(std::function<void()> work, std::function<void()> done = nullptr);
+    // SD-card-only work (no network, no yt/spotify objects): runs on its own
+    // thread so it never waits behind slow network jobs.
+    void asyncLocal(std::function<void()> work, std::function<void()> done = nullptr);
     void toast(const std::string &msg);
     void menu(const std::string &title, std::vector<MenuOption> options);
     std::string keyboard(const std::string &guide, const std::string &initial, bool url = false);
@@ -222,7 +225,7 @@ private:
     void drawToast();
     void drawSplash();
     void pollStatus();
-    void workerLoop();
+    void workerLoop(bool local = false);
     void queueTracks(const std::vector<ytm::Item> &items, int start, bool shuffle);
     void spotifyAppend(unsigned gen, std::shared_ptr<std::vector<ytm::Item>> rest, size_t pos);
     void makeRoots();
@@ -265,6 +268,9 @@ private:
     std::condition_variable m_jobCv;
     std::thread m_worker;
     bool m_workerRun = true;
+    std::deque<Job> m_localJobs;          // guarded by m_jobMtx
+    std::condition_variable m_localCv;
+    std::thread m_localWorker;
     std::atomic<int> m_busy{0};
 
     u64 m_lastStatus = 0, m_lastServiceTry = 0;

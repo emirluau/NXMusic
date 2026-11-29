@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	nxmusic
 APP_TITLE	:=	NXMusic
 APP_AUTHOR	:=	emirluau, emoc4n
-APP_VERSION	:=	0.1.4
+APP_VERSION	:=	0.1.5
 ICON		:=	icon.jpg
 BUILD		:=	build
 SOURCES		:=	source ../common/source ../common/client ../third_party/qr

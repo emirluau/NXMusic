@@ -165,6 +165,7 @@ public:
                    },
                    {T("offline.downloads"), T("offline.sdcard")}) {
         autoRefresh = true;
+        localLoader = true;      // SD card only: don't wait behind network jobs
         emptyText = T("offline.empty");
     }
 };

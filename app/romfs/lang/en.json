@@ -364,5 +364,5 @@
   "update.install": "Download and install",
   "update.downloading": "Downloading the update...",
   "update.failed": "Update failed",
-  "update.done": "Update installed. The service was restarted; close and reopen NXMusic to use the new app."
+  "update.done": "Update installed. NXMusic will close; open it again to use the new version."
 }

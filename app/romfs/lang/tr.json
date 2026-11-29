@@ -364,5 +364,5 @@
   "update.install": "İndir ve kur",
   "update.downloading": "Güncelleme indiriliyor...",
   "update.failed": "Güncelleme başarısız",
-  "update.done": "Güncelleme kuruldu. Servis yeniden başlatıldı; yeni uygulama için NXMusic'i kapatıp yeniden aç."
+  "update.done": "Güncelleme kuruldu. NXMusic kapanacak; yeni sürüm için yeniden aç."
 }

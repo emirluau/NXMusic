@@ -25,6 +25,7 @@ public:
     bool tilesFirstShelf = false;      // home: first shelf as a 3-column "quick picks" grid
     bool radioOnPlay = false;          // search results: play song radio instead of the list
     bool autoRefresh = false;          // offline view: refresh while downloads run
+    bool localLoader = false;          // loader only reads the SD card (own worker thread)
     std::string emptyText;
     std::function<void(App &)> onSearch;   // search view: called on ZR / A on empty page
 

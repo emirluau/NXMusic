@@ -203,14 +203,17 @@ private:
                 Color gc = Color{(uint8_t)((th.text.r * 7 + th.accent.r) / 8), (uint8_t)((th.text.g * 7 + th.accent.g) / 8),
                                  (uint8_t)((th.text.b * 7 + th.accent.b) / 8), 255};
                 g.clip(nullptr);
-                const struct { int level; uint8_t alpha; } passes[] = {{3, 150}, {1, 70}};
+                // Thin (non-bold) text loses most of its light when blurred:
+                // add each blurred layer several times so the halo shows.
+                const struct { int level, times; } passes[] = {{3, 3}, {2, 2}, {1, 1}};
                 for (auto &ps : passes)
-                    app.drawBlurred(ps.level, [&](int w, int) {
-                        float k2 = w / (float)kScreenW;          // blur target is smaller than the screen
-                        SDL_RenderSetScale(app.renderer(), k2, k2);
-                        g.text(line, cx, y, kLyricSize, gc.withAlpha(ps.alpha), kLyricW + 40);
-                        return true;
-                    }, nullptr, true);
+                    for (int t2 = 0; t2 < ps.times; t2++)
+                        app.drawBlurred(ps.level, [&](int w, int) {
+                            float k2 = w / (float)kScreenW;      // blur target is smaller than the screen
+                            SDL_RenderSetScale(app.renderer(), k2, k2);
+                            g.text(line, cx, y, kLyricSize, gc, kLyricW + 40);
+                            return true;
+                        }, nullptr, true);
                 g.clip(&clip);
             }
             g.text(m_wrapped[k].second, cx, y, kLyricSize, c, kLyricW + 40);

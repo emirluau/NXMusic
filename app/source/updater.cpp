@@ -1,4 +1,5 @@
 #include "updater.hpp"
+#include <switch.h>
 #include "ytm/config.hpp"
 #include "ytm/http.hpp"
 #include "json.hpp"
@@ -166,6 +167,19 @@ bool install(const Release &r, std::string &err, int *filesWritten) {
     if (filesWritten) *filesWritten = written;
     (void)sawNro;
     return true;
+}
+
+bool applyPendingAndRelaunch() {
+    std::string next = g_nro + ".new";
+    struct stat st;
+    if (stat(next.c_str(), &st) != 0 || st.st_size < 1024) return false;
+    applyPending();
+    if (stat(next.c_str(), &st) == 0) return false;          // swap failed: keep running this one
+    ytm::logf("update: new app installed, relaunching %s", g_nro.c_str());
+    // hbloader starts this path once we exit (same form hbmenu uses).
+    if (!envHasNextLoad()) return false;
+    std::string arg = "\"" + g_nro + "\"";
+    return R_SUCCEEDED(envSetNextLoad(g_nro.c_str(), arg.c_str()));
 }
 
 void applyPending() {

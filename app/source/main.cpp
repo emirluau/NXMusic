@@ -6,6 +6,9 @@
 
 int main(int argc, char **argv) {
     updater::setNroPath(argc > 0 ? argv[0] : nullptr);
+    // A downloaded update is waiting (the app was closed from HOME, so the
+    // swap at exit never ran): install it and restart into the new version.
+    if (updater::applyPendingAndRelaunch()) return 0;
     romfsInit();
     // Bigger socket buffers than the default: thumbnails + API calls in parallel.
     // Slightly bigger receive buffers than the default. If the bsd service

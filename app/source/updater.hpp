@@ -18,5 +18,8 @@ Release checkLatest(const std::string &repo, const std::string &current);
 // as .nro.new and swapped in by applyPending() when the app exits.
 bool install(const Release &r, std::string &err, int *filesWritten = nullptr);
 void applyPending();                           // after romfsExit()
+// At startup: if a downloaded .nro is waiting, swap it in and ask hbloader to
+// start it instead. Returns true when the caller should exit right away.
+bool applyPendingAndRelaunch();
 
 } // namespace updater

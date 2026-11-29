@@ -1609,16 +1609,40 @@ void App::drawHeader(View &v) {
     if (!st.empty() && st != T("status.loaded")) gfx.text(st, kContentX + kContentW, y + 13, 15, th.textFaint, 240, Align::Right);
     auto chips = v.chips();
     int x = kContentX, cy = y + 52;
+    // Long labels (some languages) may not fit: scroll the row so the
+    // selected chip is always visible, and clip the rest.
+    {
+        int sx = kContentX, selR = 0, selL = 0;
+        for (int i = 0; i < (int)chips.size(); i++) {
+            int w = gfx.measure(chips[i], 17) + 34;
+            if (i == v.chipIndex()) { selL = sx; selR = sx + w; }
+            sx += w + 10;
+        }
+        int right = kContentX + kContentW;
+        if (sx - 10 > right) {
+            int target = std::max(0, std::min(selR - right + 40, sx - 10 - right));
+            if (selL - target < kContentX) target = selL - kContentX;
+            m_chipShift += (target - m_chipShift) / 3;
+            if (std::abs(target - m_chipShift) < 3) m_chipShift = target;
+        } else {
+            m_chipShift = 0;
+        }
+        x -= m_chipShift;
+    }
+    float s = gfx.scale();
+    SDL_Rect chipClip{(int)((kContentX - 8) * s), (int)((cy - 8) * s), (int)((kContentW + 16) * s), (int)(52 * s)};
+    gfx.clip(&chipClip);
     for (int i = 0; i < (int)chips.size(); i++) {
         int w = gfx.measure(chips[i], 17) + 34;
-        if (x + w > kContentX + kContentW) break;
         bool sel = i == v.chipIndex();
         gfx.rrect(x, cy, w, 36, 18, sel ? th.text : th.chip);
         gfx.text(chips[i], x + w / 2, cy + 7, 17, sel ? th.panel : th.chipText, 0, Align::Center);
         int idx = i;
-        hit(x, cy, w, 36, [this, idx] { if (auto t = top()) t->selectChip(*this, idx); });
+        if (x + w > kContentX && x < kContentX + kContentW)
+            hit(std::max(x, kContentX), cy, std::min(w, kContentX + kContentW - x), 36, [this, idx] { if (auto t = top()) t->selectChip(*this, idx); });
         x += w + 10;
     }
+    gfx.clip(nullptr);
 }
 
 void App::drawPlayerBar() {

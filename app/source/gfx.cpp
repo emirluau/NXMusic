@@ -237,11 +237,13 @@ SDL_Texture *Gfx::renderText(const std::string &s, int size, int &outW, int &out
     for (size_t i = 0; i < s.size();) {
         size_t start = i;
         uint32_t cp = utf8Next(s, i);
-        int fi = 0;
+        int fi = -1;
         for (int k = 0; k < (int)m_fontData.size(); k++) {
             TTF_Font *f = font(size, k);
             if (f && TTF_GlyphIsProvided32(f, cp)) { fi = k; break; }
         }
+        // No font has it (emoji, rare symbols): leave it out instead of drawing a box.
+        if (fi < 0) { if (cp < 0x80) fi = 0; else continue; }
         if (runs.empty() || runs.back().font != fi) runs.push_back({fi, ""});
         runs.back().text.append(s, start, i - start);
     }

@@ -291,7 +291,7 @@ public:
                 [](App &app) {
                     if (app.cfg.spotifyClientId.empty()) return T("spotify.no_client_id");
                     if (!app.spotifyLoggedIn) return T("settings.not_logged_in");
-                    return app.spotifyUser.empty() ? T("settings.logged_in") : app.spotifyUser;
+                    return app.spotifyUser.empty() || app.gfx.measure(app.spotifyUser, 17) == 0 ? T("settings.logged_in") : app.spotifyUser;
                 },
                 [](App &app) { app.spotifyMenu(); });
             choice(T("settings.region"), D("region"),

@@ -435,6 +435,7 @@ bool Gfx::imageRound(const std::string &src, int cx, int cy, int r, Color placeh
         if (!it->second.used) it->second.used = m_frame;
         else if (m_frame - it->second.used > 600) { m_images.erase(it); it = m_images.end(); }
     }
+    if (it != m_images.end() && it->second.state == 0) it->second.used = m_frame;
     if (src.empty() || it == m_images.end() || it->second.state != 1) {
         if (!src.empty() && it == m_images.end()) image(src, -10000, -10000, 1, 1, placeholder);   // queue it
         circle(cx, cy, r, placeholder);

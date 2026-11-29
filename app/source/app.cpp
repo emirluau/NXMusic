@@ -1323,6 +1323,23 @@ void App::drawSpinner(int cx, int cy, int r) {
     }
 }
 
+// Signed in but the account name / picture request failed (network not up
+// yet, a hiccup): ask again every 20 s until it works.
+void App::retryAccountInfo() {
+    if (!loggedIn || !accountPhoto.empty() || m_accountRetrying || nowMs() - m_accountTry < 20000) return;
+    m_accountTry = nowMs();
+    m_accountRetrying = true;
+    auto name = std::make_shared<std::string>();
+    auto photo = std::make_shared<std::string>();
+    async([this, name, photo] { *name = yt.accountName(photo.get()); },
+          [this, name, photo] {
+              m_accountRetrying = false;
+              if (!name->empty()) account = *name;
+              if (!photo->empty()) accountPhoto = *photo;
+              ytm::logf("account info retry: %s", photo->empty() ? "no picture" : "ok");
+          });
+}
+
 // accent == "cover": follow the most vivid colour of the playing song's cover.
 void App::updateCoverAccent() {
     if (cfg.accent != "cover") return;
@@ -1351,6 +1368,7 @@ void App::draw() {
         setLayout((int)std::lround(1280 / sc), (int)std::lround(720 / sc));
     }
     updateCoverAccent();
+    retryAccountInfo();
     SDL_SetRenderDrawColor(m_renderer, th.bg.r, th.bg.g, th.bg.b, 255);
     SDL_RenderClear(m_renderer);
     // Custom wallpaper: panels become see-through so it shows between them.

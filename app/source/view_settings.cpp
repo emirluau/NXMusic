@@ -124,6 +124,7 @@ public:
                         presets::apply(p, app.cfg);
                         app.saveConfig();
                         app.applyAppearance();
+                        app.applyBackground();
                         app.toast(skipped.empty() ? i18n::trf("preset.applied", p.name) : skipped);
                         return;
                     }

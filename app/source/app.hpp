@@ -231,6 +231,9 @@ private:
     void sidebarActivate();
     void draw();
     void updateCoverAccent();
+    void retryAccountInfo();
+    uint64_t m_accountTry = 0;
+    bool m_accountRetrying = false;
     void drawSidebar();
     void drawTopBar();
     void drawHeader(View &v);

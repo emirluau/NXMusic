@@ -464,56 +464,38 @@ public:
             if (y + rowH < top - 6 || y > bottom) continue;
             const Row &r = m_rows[i];
             bool f = i == m_sel;
-            // Flat rows: bold title with the description under it on the left,
-            // the control on the right (switch, value box or button).
-            if (f) g.rrect(x, y, w, rowH, 12, th.surface);
-            if (i + 1 < (int)m_rows.size() && !f && i + 1 != m_sel) g.rect(x + 16, y + rowH + gap / 2, w - 32, 1, th.divider.withAlpha(120));
-            int rightW = 0, cy = y + rowH / 2;
+            g.rrect(x, y, w, rowH, 12, f ? th.surfaceHi : th.surface);
+            int rightW = 0;
+            // Right side: switch, ◀ value ▶, or value + chevron.
             if (r.on) {
                 bool on = r.on(app);
-                int sw = 56, sh = 30, sx = x + w - 20 - sw, sy = cy - sh / 2;
+                int sw = 56, sh = 30, sx = x + w - 20 - sw, sy = y + (rowH - sh) / 2;
                 g.rrect(sx, sy, sw, sh, sh / 2, on ? th.accent : th.textFaint.withAlpha(110));
                 g.circle(on ? sx + sw - sh / 2 : sx + sh / 2, sy + sh / 2, sh / 2 - 4, on ? th.accentText : th.text);
                 rightW = sw + 30;
             } else {
                 std::string v = r.value ? r.value(app) : "";
-                int right = x + w - 20, bh = 42, by = cy - bh / 2;
-                if (r.change) {   // value box with arrows: ◀ value ▶
-                    int vw = std::min(g.measure(v, 18), w / 2 - 120);
-                    int bw = std::max(220, vw + 84), bx = right - bw;
-                    g.rrect(bx, by, bw, bh, 10, f ? th.surfaceHi : th.chip);
-                    Color ac = f ? th.accent : th.textFaint;
-                    g.text("\xE2\x97\x80", bx + 14, by + 11, 15, ac);
-                    g.text("\xE2\x96\xB6", bx + bw - 14, by + 11, 15, ac, 0, Align::Right);
-                    g.text(v, bx + bw / 2, by + 10, 18, th.text, bw - 70, Align::Center);
-                    rightW = bw + 30;
-                } else if (r.activate && !v.empty()) {   // info value + chevron
-                    int vw = std::min(g.measure(v, 18), w / 2 - 80);
-                    int bw = vw + 64, bx = right - bw;
-                    g.rrect(bx, by, bw, bh, 10, f ? th.surfaceHi : th.chip);
-                    g.text(v, bx + 18, by + 10, 18, th.text, vw + 4);
-                    g.icon(Gfx::Icon::ChevronRight, bx + bw - 34, by + 10, 22, th.textDim);
-                    rightW = bw + 30;
-                } else if (r.activate) {   // outlined button
-                    std::string label = T("settings.open");
-                    int bw = g.measure(label, 17) + 58, bx = right - bw;
-                    g.rrectOutline(bx, by, bw, bh, bh / 2, 2, f ? th.text : th.textFaint);
-                    g.setBold(true);
-                    g.text(label, bx + 20, by + 11, 17, th.text);
-                    g.setBold(false);
-                    g.icon(Gfx::Icon::ChevronRight, bx + bw - 34, by + 10, 22, th.text);
-                    rightW = bw + 30;
-                } else if (!v.empty()) {
-                    int vw = g.text(v, right, by + 10, 18, th.textDim, w / 2 - 60, Align::Right);
-                    rightW = vw + 30;
+                int vx = x + w - 20;
+                if (r.change) {
+                    g.text("\xE2\x96\xB6", vx, y + 27, 16, f ? th.accent : th.textFaint, 0, Align::Right);
+                    vx -= 26;
+                } else if (r.activate) {
+                    g.icon(Gfx::Icon::ChevronRight, vx - 22, y + 27, 22, th.textDim);
+                    vx -= 32;
                 }
+                if (!v.empty()) {
+                    int vw = g.text(v, vx, y + 26, 19, f ? th.text : th.textDim, w / 2 - 60, Align::Right);
+                    vx -= vw + 10;
+                }
+                if (r.change) g.text("\xE2\x97\x80", vx, y + 27, 16, f ? th.accent : th.textFaint, 0, Align::Right), vx -= 20;
+                rightW = x + w - vx;
             }
             int tw = w - rightW - 40;
-            g.setBold(true);
-            if (r.desc.empty()) g.text(r.label, x + 22, cy - 13, 20, th.text, tw);
-            else g.text(r.label, x + 22, y + 13, 20, th.text, tw);
-            g.setBold(false);
-            if (!r.desc.empty()) g.text(r.desc, x + 22, y + 44, 15, th.textDim, tw);
+            if (r.desc.empty()) g.text(r.label, x + 22, y + 26, 21, th.text, tw);
+            else {
+                g.text(r.label, x + 22, y + 13, 21, th.text, tw);
+                g.text(r.desc, x + 22, y + 44, 15, th.textDim, tw);
+            }
             if (f) app.drawFocus(x, y, w, rowH, 12);
             int idx = i;
             app.hit(x, y, w, rowH, [this, &app, idx] {

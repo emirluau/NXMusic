@@ -196,25 +196,24 @@ private:
                     : li == cur ? th.text
                     : li < cur ? th.text.withAlpha(150) : th.text.withAlpha(90);
             bool now = ly.synced && li == cur;
-            if (now && !th.light) {             // real glow: the line, blurred, added behind it
+            if (now && !th.light) {
+                // Soft halo: a wide, faint blur plus a tighter one, added
+                // behind the line (no bold, white-ish like the text).
                 std::string line = m_wrapped[k].second;
-                Color gc = Color{(uint8_t)((th.text.r + th.accent.r) / 2), (uint8_t)((th.text.g + th.accent.g) / 2),
-                                 (uint8_t)((th.text.b + th.accent.b) / 2), 255};
+                Color gc = Color{(uint8_t)((th.text.r * 7 + th.accent.r) / 8), (uint8_t)((th.text.g * 7 + th.accent.g) / 8),
+                                 (uint8_t)((th.text.b * 7 + th.accent.b) / 8), 255};
                 g.clip(nullptr);
-                app.drawBlurred(2, [&](int w, int) {
-                    float k2 = w / (float)kScreenW;          // blur target is smaller than the screen
-                    SDL_RenderSetScale(app.renderer(), k2, k2);
-                    g.setBold(true);
-                    g.text(line, cx, y, kLyricSize, gc, kLyricW + 40);
-                    g.text(line, cx, y, kLyricSize, gc.withAlpha(160), kLyricW + 40);
-                    g.setBold(false);
-                    return true;
-                }, nullptr, true);
+                const struct { int level; uint8_t alpha; } passes[] = {{3, 150}, {1, 70}};
+                for (auto &ps : passes)
+                    app.drawBlurred(ps.level, [&](int w, int) {
+                        float k2 = w / (float)kScreenW;          // blur target is smaller than the screen
+                        SDL_RenderSetScale(app.renderer(), k2, k2);
+                        g.text(line, cx, y, kLyricSize, gc.withAlpha(ps.alpha), kLyricW + 40);
+                        return true;
+                    }, nullptr, true);
                 g.clip(&clip);
             }
-            g.setBold(now);                     // the line being sung is bold
             g.text(m_wrapped[k].second, cx, y, kLyricSize, c, kLyricW + 40);
-            g.setBold(false);
             if (ly.synced) {
                 uint32_t ms = ly.lines[li].ms;
                 app.hit(cx - 10, y, kLyricW, lineH, [ms] { ytmcSeek(ms); });

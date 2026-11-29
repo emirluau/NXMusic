@@ -352,13 +352,13 @@ private:
                     {{Gfx::Icon::ChevronRight, T("setup.continue")}, {Gfx::Icon::LogOut, T("spotify.logout")}});
             return;
         }
-        heading(app, T("setup.sp_title"), T("spotify.connect_body"), kPY + 124);
+        heading(app, T("setup.sp_title"), T("spotify.connect_body"), kPY + 118);
         std::string idState = app.cfg.spotifyClientId.empty() ? T("spotify.no_client_id") : app.cfg.spotifyClientId.substr(0, 8) + "\xE2\x80\xA6";
-        options(app, kScreenW / 2 - 300, kPY + 246, 600,
+        options(app, kScreenW / 2 - 300, kPY + 206, 600,
                 {{Gfx::Icon::Sliders, T("spotify.set_client_id")}, {Gfx::Icon::Phone, T("spotify.login_phone")},
                  {Gfx::Icon::Globe, T("spotify.login_console")}, {Gfx::Icon::ChevronRight, T("setup.later")}},
                 {idState, T("spotify.login_phone_sub"), T("setup.sp_console_sub"), T("setup.later_sub")});
-        g.text(T("setup.sp_note"), kScreenW / 2, kPY + kPH - 84, 15, app.th.textFaint, kPW - 120, Align::Center);
+        g.text(T("setup.sp_note"), kScreenW / 2, kPY + 532, 15, app.th.textFaint, kPW - 120, Align::Center);
     }
 
     void drawDone(App &app) {

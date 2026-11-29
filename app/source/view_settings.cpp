@@ -245,7 +245,7 @@ public:
             [](App &app) { app.dl.clearFinished(); app.toast(T("toast.done")); });
 
         header(T("settings.about"));
-        row("NXMusic", [](App &) { return std::string("v" APP_VERSION_STR); }, nullptr, [](App &) {});
+        row("NXMusic by emoc4n", [](App &) { return std::string("v" APP_VERSION_STR); }, nullptr, [](App &) {});
         row(T("settings.update_source"),
             [](App &app) { return app.cfg.updateRepo.empty() ? T("settings.none") : app.cfg.updateRepo; }, nullptr,
             [](App &app) {

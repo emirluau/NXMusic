@@ -1,0 +1,28 @@
+{
+  "language": "en",
+  "theme": "dark",
+  "accent": "red",
+  "hl": "en",
+  "gl": "US",
+  "volume": 1.0,
+  "high_quality": true,
+  "eq_preset": "flat",
+  "eq": {
+    "enabled": false,
+    "preamp": 0,
+    "gains": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "spotify_client_id": "",
+  "auto_radio": true
+}

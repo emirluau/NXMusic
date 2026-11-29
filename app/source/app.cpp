@@ -1,0 +1,1517 @@
+#include "ytm/playlists.hpp"
+#include "app.hpp"
+#include "updater.hpp"
+#include "views.hpp"
+#include "ytm/http.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <ctime>
+
+u64 nowMs() { return armTicksToNs(armGetSystemTick()) / 1000000ULL; }
+
+namespace {
+constexpr u64 kDirMask = HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight |
+                         HidNpadButton_L | HidNpadButton_R;
+const char *kLibChips[] = {"library.playlists", "library.albums", "library.artists", "nav.spotify", "nav.offline"};
+constexpr int kLibChipCount = 5;
+constexpr int kLibRowH = 60;
+// Sidebar rows: kNav nav entries, then the library chip row, then the list.
+struct NavEntry { Gfx::Icon icon; const char *key; int sec; };
+const NavEntry kNav[] = {{Gfx::Icon::Home, "nav.home", SecHome}, {Gfx::Icon::Search, "nav.search", SecSearch},
+                         {Gfx::Icon::Download, "nav.offline", SecOffline}, {Gfx::Icon::Settings, "nav.settings", SecSettings}};
+constexpr int kNavCount = 4;
+constexpr int kChipRow = kNavCount, kListStart = kNavCount + 1;
+constexpr int kNavPanelH = 76 + kNavCount * 42;
+constexpr int kWordW = 890, kWordH = 309;      // NXMusic.png
+enum TopBtn { TopBack, TopSearch, TopPlayer, TopSettings, TopAccount, TopCount };
+}
+
+// ------------------------------------------------------------------ lifecycle
+
+void App::makeRoots() {
+    m_roots = {makeHomeView(), makeSearchView(), makeLibraryView(), makeSpotifyView(), makeOfflineView(),
+               makeNowPlayingView(), makeSettingsView()};
+}
+
+bool App::init() {
+    ytm::ensureDirs();
+    cfg.load();
+    ytm::http::globalInit();
+    i18n::load(cfg.language);
+    m_loadedLanguage = cfg.language;
+    th = makeTheme(cfg.theme, cfg.accent);
+
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+    m_window = SDL_CreateWindow("NXMusic", 0, 0, kScreenW, kScreenH, 0);
+    m_renderer = SDL_CreateRenderer(m_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!m_renderer) return false;
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+    if (!gfx.init(m_renderer)) return false;
+
+    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+    padInitializeDefault(&m_pad);
+    hidInitializeTouchScreen();
+    m_lblOk = R_SUCCEEDED(lblInitialize());
+    // Screen-off mode must never outlive the app's focus (HOME, sleep, exit).
+    appletHook(&m_appletHook, [](AppletHookType t, void *p) { ((App *)p)->onAppletHook(t); }, this);
+
+    m_worker = std::thread([this] { workerLoop(); });
+    applyBackground();
+    dl.setConfig(cfg);
+    dl.start();
+
+    service = R_SUCCEEDED(ytmcInitialize());
+    if (!service) service = ensureService();
+    if (service) ytmcGetStatus(&status);
+
+    m_localPls = ytm::listLocalPlaylists();
+    makeRoots();
+    reloadSession();
+    reloadSpotify();
+    switchSection(SecHome);
+    m_splashUntil = nowMs() + 1400;
+    if (!cfg.setupDone) openSetup(false);
+
+    if (!service) toast(T("toast.service_missing"));
+    return true;
+}
+
+void App::shutdown() {
+    {
+        std::lock_guard<std::mutex> lk(m_jobMtx);
+        m_workerRun = false;
+    }
+    m_jobCv.notify_all();
+    if (m_worker.joinable()) m_worker.join();
+    dl.stop();
+    m_stack.clear();
+    m_roots.clear();
+    appletUnhook(&m_appletHook);
+    if (m_screenOff && m_lblOk) lblSwitchBacklightOn(0);
+    if (m_lblOk) lblExit();
+    ytmcExit();
+    gfx.shutdown();
+    if (m_renderer) SDL_DestroyRenderer(m_renderer);
+    if (m_window) SDL_DestroyWindow(m_window);
+    SDL_Quit();
+    ytm::http::globalExit();
+}
+
+void App::onAppletHook(int type) {
+    AppletHookType t = (AppletHookType)type;
+    if (!m_screenOff || !m_lblOk) return;
+    if (t == AppletHookType_OnExitRequest ||
+        (t == AppletHookType_OnFocusState && appletGetFocusState() != AppletFocusState_InFocus)) {
+        lblSwitchBacklightOn(0);
+        m_screenOff = false;
+    }
+}
+
+void App::run() {
+    while (appletMainLoop() && !m_quit) {
+        Input in;
+        pollInput(in);
+        pollStatus();
+
+        std::vector<std::function<void()>> done;
+        {
+            std::lock_guard<std::mutex> lk(m_jobMtx);
+            done.swap(m_done);
+        }
+        for (auto &d : done) d();
+
+        update(in);
+
+        if (m_rebuildPending) {
+            // Language/theme changed: rebuild views (their labels are cached),
+            // but keep the setup wizard if it is open.
+            m_rebuildPending = false;
+            ViewPtr keep = top() && top()->modal() ? top() : nullptr;
+            ViewPtr settings = m_roots.size() > SecSettings ? m_roots[SecSettings] : nullptr;
+            makeRoots();
+            // Keep the settings screen (and its selected row); it rebuilds its labels in onShow.
+            if (settings) m_roots[SecSettings] = settings;
+            m_stack.clear();
+            m_stack.push_back(m_roots[m_section]);
+            m_stack.back()->onShow(*this);
+            if (m_section != SecHome) m_roots[SecHome]->onShow(*this);
+            if (keep) m_stack.push_back(keep);
+        }
+
+        pulse = 0.5f + 0.5f * std::sin(nowMs() / 1000.0f * 3.5f);
+        gfx.beginFrame();
+        draw();
+        SDL_RenderPresent(m_renderer);
+    }
+}
+
+// ------------------------------------------------------------------ input
+
+void App::pollInput(Input &in) {
+    padUpdate(&m_pad);
+    in.down = padGetButtonsDown(&m_pad);
+    in.held = padGetButtons(&m_pad);
+    // Right stick flicks switch between screen areas instead of acting as a D-pad.
+    constexpr u64 kRStick = HidNpadButton_StickRUp | HidNpadButton_StickRDown | HidNpadButton_StickRLeft | HidNpadButton_StickRRight;
+    in.rstick = in.down & kRStick;
+    in.down &= ~kRStick;
+    in.held &= ~kRStick;
+    in.rep = in.down & kDirMask;
+    u64 heldDir = in.held & kDirMask;
+    u64 t = nowMs();
+    if (heldDir) {
+        if (in.down & kDirMask) { m_repeatStart = t; m_lastRepeat = t; m_repeatHeld = heldDir; }
+        else if (heldDir == m_repeatHeld && t - m_repeatStart > 380 && t - m_lastRepeat > 70) { in.rep |= heldDir; m_lastRepeat = t; }
+    } else {
+        m_repeatHeld = 0;
+    }
+
+    HidTouchScreenState ts{};
+    if (hidGetTouchScreenStates(&ts, 1) && ts.count > 0) {
+        if (!m_touchDown) { m_touchDown = true; m_touchX = ts.touches[0].x; m_touchY = ts.touches[0].y; }
+    } else if (m_touchDown) {
+        m_touchDown = false;
+        in.tap = true;
+        in.tx = (int)(m_touchX / m_frameScale);
+        in.ty = (int)(m_touchY / m_frameScale);
+    }
+}
+
+void App::update(const Input &in) {
+    if (m_screenOff) {
+        if (in.down || in.tap) { m_screenOff = false; if (m_lblOk) lblSwitchBacklightOn(0); }
+        return;
+    }
+    ViewPtr v = top();
+    bool modal = v && v->modal();
+    if (in.pressed(HidNpadButton_Minus) && !modal) {
+        if (m_lblOk) { lblSwitchBacklightOff(0); m_screenOff = true; }
+        return;
+    }
+
+    if (m_menu.open) {
+        if (in.repeat(HidNpadButton_AnyUp)) m_menu.sel = (m_menu.sel + (int)m_menu.opts.size() - 1) % (int)m_menu.opts.size();
+        else if (in.repeat(HidNpadButton_AnyDown)) m_menu.sel = (m_menu.sel + 1) % (int)m_menu.opts.size();
+        else if (in.pressed(HidNpadButton_B)) m_menu.open = false;
+        else if (in.pressed(HidNpadButton_A)) {
+            m_menu.open = false;
+            auto fn = m_menu.opts[m_menu.sel].action;
+            if (fn) fn();
+        } else if (in.tap) {
+            m_prevHits = m_hits;
+            for (auto it = m_prevHits.rbegin(); it != m_prevHits.rend(); ++it) {
+                SDL_Point p{in.tx, in.ty};
+                if (SDL_PointInRect(&p, &it->r)) { tapX = in.tx; tapY = in.ty; it->fn(); break; }
+            }
+        }
+        return;
+    }
+
+    if (in.tap) {
+        auto hits = m_hits;
+        SDL_Point p{in.tx, in.ty};
+        for (auto it = hits.rbegin(); it != hits.rend(); ++it)
+            if (SDL_PointInRect(&p, &it->r)) {
+                tapX = in.tx; tapY = in.ty;
+                if (!modal) m_area = it->r.x < kSidebarW && it->r.y < kPanelBottom ? Area::Sidebar : Area::Content;
+                it->fn();
+                break;
+            }
+    }
+    if (!v) return;
+    if (modal) { v->handleInput(*this, in); return; }
+
+    // Global media keys
+    if (in.pressed(HidNpadButton_Plus)) {
+        if (v->fullscreen() && m_stack.size() > 1) pop();
+        else openNowPlaying();
+        return;
+    }
+    if (in.pressed(HidNpadButton_ZL)) { ytmcPrev(); return; }
+    bool zrSearch = !v->hints().empty() && v->hints()[0].first == GLYPH_ZR;
+    if (in.pressed(HidNpadButton_ZR) && !(zrSearch && m_area == Area::Content)) { ytmcNext(); return; }
+    if (in.pressed(HidNpadButton_StickR)) { ytmcTogglePause(); return; }
+    if (in.rstick && !v->fullscreen()) {
+        m_volAdjust = false;
+        if (in.rstick & HidNpadButton_StickRUp) {
+            if (m_area == Area::PlayerBar) m_area = m_barReturn;
+            else if (m_area != Area::TopBar) enterBar(Area::TopBar);
+        } else if (in.rstick & HidNpadButton_StickRDown) {
+            if (m_area == Area::TopBar) m_area = m_barReturn;
+            else if (m_area != Area::PlayerBar) enterBar(Area::PlayerBar);
+        } else if (in.rstick & HidNpadButton_StickRLeft) {
+            focusSidebar();
+        } else if (in.rstick & HidNpadButton_StickRRight) {
+            m_area = Area::Content;
+        }
+        return;
+    }
+
+    if (v->fullscreen()) {
+        if (v->handleInput(*this, in)) return;
+        if (in.pressed(HidNpadButton_B)) pop();
+        return;
+    }
+    if (m_area == Area::TopBar || m_area == Area::PlayerBar) { updateBar(in); return; }
+    if (m_area == Area::Sidebar) { updateSidebar(in); return; }
+
+    if (v->handleInput(*this, in)) return;
+    if (in.pressed(HidNpadButton_B)) {
+        if (m_stack.size() > 1) pop();
+        else focusSidebar();
+        return;
+    }
+    if (in.repeat(HidNpadButton_AnyLeft)) { focusSidebar(); return; }
+    if (in.repeat(HidNpadButton_AnyUp)) { enterBar(Area::TopBar); return; }
+    if (in.repeat(HidNpadButton_AnyDown)) { enterBar(Area::PlayerBar); return; }
+    if (in.pressed(HidNpadButton_X)) v->refresh(*this);
+}
+
+void App::focusSidebar() {
+    m_area = Area::Sidebar;
+    // Keep the user's place (library row or chip); only nav rows follow the open section.
+    int n = kListStart + (int)libraryEntries().size();
+    m_sideSel = std::clamp(m_sideSel, 0, n - 1);
+    if (m_sideSel < kNavCount)
+        for (int i = 0; i < kNavCount; i++) if (kNav[i].sec == m_section) m_sideSel = i;
+    m_chipFocus = m_libChip;
+}
+
+void App::updateSidebar(const Input &in) {
+    auto entries = libraryEntries();
+    int n = kListStart + (int)entries.size();
+    m_sideSel = std::clamp(m_sideSel, 0, n - 1);
+    auto setChip = [&](int c) {
+        m_libChip = (c + kLibChipCount) % kLibChipCount;
+        m_chipFocus = m_libChip;
+        reloadLibrary();
+    };
+    if (in.pressed(HidNpadButton_L)) { setChip(m_libChip - 1); return; }
+    if (in.pressed(HidNpadButton_R)) { setChip(m_libChip + 1); return; }
+    if (in.repeat(HidNpadButton_AnyUp)) {
+        if (m_sideSel > 0) m_sideSel--;
+        else { enterBar(Area::TopBar); return; }
+        if (m_sideSel == kChipRow) m_chipFocus = m_libChip;
+        return;
+    }
+    if (in.repeat(HidNpadButton_AnyDown)) {
+        if (m_sideSel < n - 1) m_sideSel++;
+        else { enterBar(Area::PlayerBar); return; }
+        if (m_sideSel == kChipRow) m_chipFocus = m_libChip;
+        return;
+    }
+    if (m_sideSel == kChipRow) {
+        // Move between chips without reloading; A opens the focused one.
+        if (in.repeat(HidNpadButton_AnyLeft)) { if (m_chipFocus > 0) m_chipFocus--; return; }
+        if (in.repeat(HidNpadButton_AnyRight)) {
+            if (m_chipFocus + 1 < kLibChipCount) m_chipFocus++;
+            else m_area = Area::Content;
+            return;
+        }
+        if (in.pressed(HidNpadButton_A)) {
+            if (m_chipFocus != m_libChip) setChip(m_chipFocus);
+            else if (n > kListStart) m_sideSel = kListStart;
+            return;
+        }
+    } else if (in.repeat(HidNpadButton_AnyRight)) { m_area = Area::Content; return; }
+    if (in.pressed(HidNpadButton_A)) { sidebarActivate(); return; }
+    if (in.pressed(HidNpadButton_Y) && m_sideSel >= kListStart) {
+        const ytm::Item &it = entries[m_sideSel - kListStart];
+        if (it.browseId.rfind("nx:", 0) != 0) itemMenu(it);
+        return;
+    }
+    if (in.pressed(HidNpadButton_X)) { reloadLibrary(); return; }
+    if (in.pressed(HidNpadButton_B)) {
+        menu(T("dialog.exit_title"), {{T("dialog.exit_yes"), [this] { m_quit = true; }}, {T("dialog.cancel"), nullptr}});
+    }
+}
+
+void App::sidebarActivate() {
+    if (m_sideSel < kNavCount) { switchSection(kNav[m_sideSel].sec); return; }
+    if (m_sideSel == kChipRow) { m_area = Area::Content; return; }
+    auto entries = libraryEntries();
+    int i = m_sideSel - kListStart;
+    if (i < 0 || i >= (int)entries.size()) return;
+    const ytm::Item it = entries[i];
+    if (it.browseId == "nx:signin") { openSetup(true); return; }
+    if (it.browseId == "nx:spotify") { switchSection(SecSpotify); return; }
+    if (it.browseId == "nx:newpl") { newLocalPlaylist(nullptr); return; }
+    if (it.browseId.rfind("lp:", 0) == 0) { openItem(it); return; }
+    if (it.browseId.rfind("nx:offline", 0) == 0) {
+        switchSection(SecOffline);
+        m_roots[SecOffline]->selectChip(*this, it.browseId.back() - '0');
+        return;
+    }
+    m_area = Area::Content;
+    openItem(it);
+}
+
+std::vector<ytm::Item> App::libraryEntries() {
+    std::vector<ytm::Item> e;
+    auto special = [&](const std::string &title, const std::string &sub, const std::string &id) {
+        ytm::Item it;
+        it.title = title;
+        it.subtitle = sub;
+        it.browseId = id;
+        e.push_back(it);
+    };
+    if (m_libChip < 3 && !loggedIn) { special(T("library.signin"), T("library.signin_sub"), "nx:signin"); return e; }
+    if (m_libChip == 3 && !spotifyLoggedIn) { special(T("spotify.login"), T("library.spotify_sub"), "nx:spotify"); return e; }
+    if (m_libChip == 4) {
+        special(T("offline.downloads"), T("library.downloads_sub"), "nx:offline0");
+        special(T("offline.sdcard"), ytm::kMusicDir, "nx:offline1");
+        special(T("playlist.new"), T("playlist.new_sub"), "nx:newpl");
+        for (auto &pl : m_localPls) {
+            ytm::Item it;
+            it.type = ytm::ItemType::Playlist;
+            it.title = pl.name;
+            it.subtitle = T("playlist.local");
+            it.browseId = "lp:" + pl.id;
+            e.push_back(it);
+        }
+        return e;
+    }
+    return m_libItems;
+}
+
+void App::reloadLibrary() {
+    unsigned gen = ++m_libGen;
+    m_libItems.clear();
+    m_libScroll = 0;
+    int chip = m_libChip;
+    if ((chip < 3 && !loggedIn) || (chip == 3 && !spotifyLoggedIn) || chip == 4) { m_libLoading = false; return; }
+    m_libLoading = true;
+    auto items = std::make_shared<std::vector<ytm::Item>>();
+    async([this, chip, items] {
+              ytm::Page p;
+              if (chip == 3) p = sp.library();
+              else {
+                  static const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_albums", "FEmusic_library_corpus_track_artists"};
+                  p = yt.browse(ids[chip]);
+              }
+              for (auto &s : p.shelves)
+                  for (auto &i : s.items)
+                      if (!i.browseId.empty() || !i.playlistId.empty()) items->push_back(i);
+              for (auto &i : *items)
+                  if (i.browseId == std::string(spotify::kBrowsePrefix) + spotify::kLikedId) i.title = T("spotify.liked");
+          },
+          [this, gen, items] {
+              if (gen != m_libGen) return;
+              m_libLoading = false;
+              m_libItems = std::move(*items);
+          });
+}
+
+void App::topBarAction(int idx) {
+    switch (idx) {
+    case TopBack:
+        if (m_stack.size() > 1) pop();
+        else if (m_section != SecHome) switchSection(SecHome);
+        break;
+    case TopSearch: switchSection(SecSearch); break;
+    case TopPlayer: openNowPlaying(); break;
+    case TopSettings: switchSection(SecSettings); break;
+    case TopAccount: openSetup(true); break;
+    }
+    m_area = Area::Content;
+    m_volAdjust = false;
+}
+
+// ------------------------------------------------------------------ navigation
+
+void App::push(ViewPtr v) {
+    m_stack.push_back(v);
+    if (!v->modal()) m_area = Area::Content;
+    v->onShow(*this);
+}
+
+void App::pop() {
+    if (m_stack.size() > 1) m_stack.pop_back();
+}
+
+void App::switchSection(int idx) {
+    m_section = std::clamp(idx, 0, SecCount - 1);
+    m_stack.clear();
+    m_stack.push_back(m_roots[m_section]);
+    m_area = Area::Content;
+    m_stack.back()->onShow(*this);
+}
+
+void App::openNowPlaying(int mode) {
+    npMode = mode;
+    if (top() && top()->fullscreen()) return;
+    push(m_roots[SecNowPlaying]);
+}
+
+void App::openSetup(bool accountsOnly) {
+    if (top() && top()->modal()) return;
+    push(makeSetupView(accountsOnly));
+}
+
+// ------------------------------------------------------------------ utilities
+
+void App::workerLoop() {
+    while (true) {
+        Job job;
+        {
+            std::unique_lock<std::mutex> lk(m_jobMtx);
+            m_jobCv.wait(lk, [&] { return !m_workerRun || !m_jobs.empty(); });
+            if (!m_workerRun) return;
+            job = std::move(m_jobs.front());
+            m_jobs.pop_front();
+        }
+        m_busy++;
+        try {
+            if (job.work) job.work();
+        } catch (const std::exception &e) {
+            ytm::logf("worker exception: %s", e.what());
+        }
+        m_busy--;
+        if (job.done) {
+            std::lock_guard<std::mutex> lk(m_jobMtx);
+            m_done.push_back(std::move(job.done));
+        }
+    }
+}
+
+void App::async(std::function<void()> work, std::function<void()> done) {
+    std::lock_guard<std::mutex> lk(m_jobMtx);
+    m_jobs.push_back({std::move(work), std::move(done)});
+    m_jobCv.notify_one();
+}
+
+void App::toast(const std::string &msg) {
+    m_toast = msg;
+    m_toastUntil = nowMs() + 2800;
+}
+
+void App::menu(const std::string &title, std::vector<MenuOption> options) {
+    if (options.empty()) return;
+    m_menu.title = title;
+    m_menu.opts = std::move(options);
+    m_menu.sel = 0;
+    m_menu.open = true;
+}
+
+std::string App::keyboard(const std::string &guide, const std::string &initial, bool url) {
+    SwkbdConfig kbd;
+    if (R_FAILED(swkbdCreate(&kbd, 0))) return "";
+    swkbdConfigMakePresetDefault(&kbd);
+    swkbdConfigSetGuideText(&kbd, guide.c_str());
+    swkbdConfigSetInitialText(&kbd, initial.c_str());
+    swkbdConfigSetStringLenMax(&kbd, url ? 256 : 120);
+    if (url) swkbdConfigSetType(&kbd, SwkbdType_Normal);
+    char out[512] = {0};
+    Result rc = swkbdShow(&kbd, out, sizeof(out));
+    swkbdClose(&kbd);
+    if (R_FAILED(rc)) return "";
+    return out;
+}
+
+void App::hit(int x, int y, int w, int h, std::function<void()> fn) {
+    m_hits.push_back({SDL_Rect{x, y, w, h}, std::move(fn)});
+}
+
+void App::saveConfig() {
+    if (service) {
+        if (status.volume > 0.0f || !m_volumeDirty) cfg.volume = status.volume;
+        YtmEqConfig eq{};
+        if (R_SUCCEEDED(ytmcGetEq(&eq))) cfg.eq = eq;
+        if (status.speed > 0) cfg.speed = status.speed;
+    }
+    cfg.save();
+    if (service) ytmcReloadConfig();
+    dl.setConfig(cfg);
+}
+
+void App::applyAppearance() {
+    th = makeTheme(cfg.theme, cfg.accent);
+    // Colours are read at draw time; only a language change needs the views
+    // (which cache their labels) to be rebuilt.
+    if (cfg.language != m_loadedLanguage) {
+        m_loadedLanguage = cfg.language;
+        i18n::load(cfg.language);
+        m_rebuildPending = true;
+    }
+}
+
+void App::setVolume(float v) {
+    v = std::clamp(v, 0.0f, 1.0f);   // 100% = unity gain
+    cfg.volume = v;
+    status.volume = v;
+    if (service) ytmcSetVolume(v);
+    m_volumeDirty = true;
+    m_volumeChanged = nowMs();
+}
+
+void App::reloadSession() {
+    std::string hl = cfg.hl, gl = cfg.gl;
+    auto name = std::make_shared<std::string>();
+    auto photo = std::make_shared<std::string>();
+    auto logged = std::make_shared<bool>(false);
+    async([this, hl, gl, name, photo, logged] {
+              yt.setLocale(hl, gl);
+              yt.loadCookies(ytm::kCookieFile);
+              *logged = yt.loggedIn();
+              if (*logged) *name = yt.accountName(photo.get());
+          },
+          [this, name, photo, logged] {
+              loggedIn = *logged;
+              account = *name;
+              accountPhoto = *photo;
+              if (m_sessionLoaded) for (auto &r : m_roots) if (r) r->refresh(*this);
+              m_sessionLoaded = true;
+              reloadLibrary();
+              exportOverlayLibrary();
+          });
+}
+
+// Writes the playlist list for the Tesla overlay, one
+// "kind<TAB>playlistId<TAB>title" line each: P/A YouTube Music playlists and
+// albums, L local playlists, S Spotify playlists (copied to the SD card so the
+// service can play them).
+void App::exportOverlayLibrary() {
+    std::string hl = cfg.hl, gl = cfg.gl;
+    bool yt = loggedIn, spot = spotifyLoggedIn;
+    std::vector<ytm::LocalPlaylist> local = m_localPls;
+    async([this, hl, gl, yt, spot, local] {
+        std::string out;
+        auto clean = [](std::string s) {
+            for (char &c : s) if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+            return s;
+        };
+        if (yt) {
+            ytm::InnerTube t;
+            t.setLocale(hl, gl);
+            t.loadCookies(ytm::kCookieFile);
+            const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_albums"};
+            for (int k = 0; k < 2; k++) {
+                ytm::Page p = t.browse(ids[k]);
+                for (auto &s : p.shelves)
+                    for (auto &i : s.items) {
+                        std::string pid = i.playlistId;
+                        if (pid.empty() && i.browseId.rfind("VL", 0) == 0) pid = i.browseId.substr(2);
+                        if (pid.empty() || i.title.empty()) continue;
+                        out += (k ? "A\t" : "P\t") + clean(pid) + "\t" + clean(i.title) + "\n";
+                    }
+            }
+        }
+        for (auto &pl : local) out += "L\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(pl.name) + "\n";
+        if (spot) {
+            ytm::Page lib = sp.library();
+            int n = 0;
+            for (auto &s : lib.shelves)
+                for (auto &i : s.items) {
+                    if (!spotify::isSpotifyBrowse(i.browseId) || n >= 40) continue;
+                    std::string sid = i.browseId.substr(strlen(spotify::kBrowsePrefix));
+                    ytm::Page tp = sp.tracks(sid, i.title);
+                    ytm::LocalPlaylist pl;
+                    std::string safe;
+                    for (char c : sid) if (isalnum((unsigned char)c)) safe += c;
+                    pl.id = "sp_" + safe;
+                    pl.name = i.title;
+                    for (auto &ts : tp.shelves) for (auto &ti : ts.items) if (ti.playable()) { matcher.cached(ti); pl.items.push_back(ti); }
+                    if (pl.items.empty() || !ytm::saveLocalPlaylist(pl)) continue;
+                    out += "S\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(i.title) + "\n";
+                    n++;
+                }
+        }
+        std::string tmp = std::string(ytm::kOverlayLibFile) + ".tmp";
+        if (FILE *f = fopen(tmp.c_str(), "wb")) {
+            fwrite(out.data(), 1, out.size(), f);
+            fclose(f);
+            remove(ytm::kOverlayLibFile);
+            rename(tmp.c_str(), ytm::kOverlayLibFile);
+        }
+    });
+}
+
+void App::signOutYouTube() {
+    menu(T("login.signout_confirm"), {
+        {T("dialog.yes"), [this] {
+            remove(ytm::kCookieFile);
+            async([] {},
+                  [this] {
+                      if (service) ytmcReloadConfig();
+                      reloadSession();
+                      toast(T("login.signed_out"));
+                  });
+        }},
+        {T("dialog.no"), nullptr},
+    });
+}
+
+void App::refreshHome() {
+    if (m_roots.size() > SecHome && m_roots[SecHome]) m_roots[SecHome]->refresh(*this);
+}
+
+void App::openOffline(int chip) {
+    switchSection(SecOffline);
+    if (m_roots.size() > SecOffline && m_roots[SecOffline]) m_roots[SecOffline]->selectChip(*this, chip);
+}
+
+void App::refreshSpotifyViews() {
+    if (m_roots.size() > SecSpotify && m_roots[SecSpotify]) m_roots[SecSpotify]->refresh(*this);
+    if (m_libChip == 3) reloadLibrary();
+}
+
+bool App::ensureService() {
+    if (service && ytmcIsActive()) return true;
+    if (R_SUCCEEDED(ytmcInitialize())) { service = true; return true; }
+    if (R_FAILED(ytmcLaunchSysmodule())) return false;
+    for (int i = 0; i < 30; i++) {
+        svcSleepThread(100'000'000ULL);
+        if (R_SUCCEEDED(ytmcInitialize())) { service = true; return true; }
+    }
+    return false;
+}
+
+void App::pollStatus() {
+    u64 t = nowMs();
+    if (!service) {
+        if (t - m_lastServiceTry > 3000) {
+            m_lastServiceTry = t;
+            service = R_SUCCEEDED(ytmcInitialize());
+        }
+    }
+    if (t - m_lastStatus < 200) return;
+    m_lastStatus = t;
+    if (service && R_FAILED(ytmcGetStatus(&status))) { ytmcExit(); service = false; }
+    if (!service) { status = {}; status.queue_index = -1; status.volume = cfg.volume; }
+    // Persist volume changes once they settle (not on every step).
+    if (m_volumeDirty && t - m_volumeChanged > 1500) { m_volumeDirty = false; cfg.save(); }
+    appletSetMediaPlaybackState(service && status.state == YtmState_Playing);
+
+    u32 strength = 0;
+    NifmInternetConnectionType type;
+    NifmInternetConnectionStatus st;
+    online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &st)) && st == NifmInternetConnectionStatus_Connected;
+    // Back online after being offline: sign-in and library were not loaded, retry them.
+    if (online && !m_wasOnline && m_sessionLoaded && !loggedIn) reloadSession();
+    m_wasOnline = online;
+
+    // Lyrics follow the current track.
+    if (status.queue_index >= 0 && status.track.title[0]) {
+        std::string key = std::string(status.track.id) + "|" + status.track.title;
+        if (key != m_lyricsKey && (status.duration_ms || status.track.duration_ms || status.state == YtmState_Playing)) {
+            m_lyricsKey = key;
+            lyrics = Lyrics{};
+            lyrics.key = key;
+            lyricsLoading = true;
+            YtmTrack track = status.track;
+            if (!track.duration_ms) track.duration_ms = status.duration_ms;
+            auto res = std::make_shared<Lyrics>();
+            async([this, track, res] { *res = fetchLyrics(yt, track); },
+                  [this, key, res] {
+                      if (key != m_lyricsKey) return;
+                      lyrics = std::move(*res);
+                      lyrics.key = key;
+                      lyricsLoading = false;
+                  });
+        }
+    }
+}
+
+void App::likeCurrent() {
+    // Toggles the song in the Favorites playlist; the service also likes it
+    // on YouTube Music when signed in.
+    if (!service || status.queue_index < 0) return;
+    bool on = !status.liked;
+    if (R_FAILED(ytmcSetLiked(on))) { toast(T("toast.failed")); return; }
+    status.liked = on;
+    toast(T(on ? "toast.liked" : "toast.unliked"));
+    localPlaylistsChanged();
+}
+
+// ------------------------------------------------------------------ updates
+
+void App::checkForUpdate() {
+    if (cfg.updateRepo.empty()) { toast(T("update.no_source")); return; }
+    toast(T("update.checking"));
+    auto rel = std::make_shared<updater::Release>();
+    std::string repo = cfg.updateRepo;
+    async([rel, repo] { *rel = updater::checkLatest(repo, APP_VERSION_STR); },
+          [this, rel] {
+              if (!rel->error.empty()) { toast(T("update.failed") + ": " + rel->error); return; }
+              if (!rel->newer) { toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
+              menu(T("update.available") + " " + rel->tag, {
+                  {T("update.install"), [this, rel] {
+                       toast(T("update.downloading"));
+                       auto err = std::make_shared<std::string>();
+                       auto ok = std::make_shared<bool>(false);
+                       async([rel, err, ok] { *ok = updater::install(*rel, *err); },
+                             [this, err, ok] {
+                                 if (!*ok) { toast(T("update.failed") + ": " + *err); return; }
+                                 // Restart the service so the new one runs now.
+                                 if (service) { ytmcShutdown(); ytmcExit(); service = false; svcSleepThread(1'500'000'000ULL); }
+                                 ensureService();
+                                 menu(T("update.done"), {{T("dialog.ok"), nullptr}});
+                             });
+                   }},
+                  {T("dialog.cancel"), nullptr},
+              });
+          });
+}
+
+// ------------------------------------------------------------------ playback
+
+void App::playItems(const std::vector<ytm::Item> &items, int start, bool shuffle) {
+    for (auto &it : items)
+        if (it.needsMatch()) { playSpotify(items, start, shuffle); return; }
+    m_spotifyGen++;            // cancels a Spotify queue that is still being matched
+    queueTracks(items, start, shuffle);
+}
+
+void App::queueTracks(const std::vector<ytm::Item> &items, int start, bool shuffle) {
+    if (!ensureService()) { toast(T("toast.service_missing")); return; }
+    std::vector<YtmTrack> tracks;
+    int startIdx = 0;
+    // Only playable items; keep at most YTM_QUEUE_MAX around the start.
+    std::vector<int> idx;
+    for (int i = 0; i < (int)items.size(); i++) if (items[i].playable()) idx.push_back(i);
+    if (idx.empty()) { toast(T("toast.nothing_to_play")); return; }
+    int first = 0;
+    for (int k = 0; k < (int)idx.size(); k++) if (idx[k] == start) { startIdx = k; break; }
+    if ((int)idx.size() > YTM_QUEUE_MAX) { first = std::max(0, startIdx - 50); startIdx -= first; }
+    for (int k = first; k < (int)idx.size() && (int)tracks.size() < YTM_QUEUE_MAX; k++) tracks.push_back(items[idx[k]].toTrack());
+    ytmcSetShuffle(shuffle);
+    if (shuffle) startIdx = (int)(randomGet64() % tracks.size());
+    ytmcSetQueue(tracks.data(), (u32)tracks.size(), (u32)startIdx);
+    ytmcPlay();
+}
+
+void App::playRadio(const ytm::Item &seed) {
+    if (seed.videoId.empty() && seed.playlistId.empty()) { if (seed.playable()) playItems({seed}, 0); return; }
+    if (!seed.localPath.empty() && seed.videoId.empty()) { playItems({seed}, 0); return; }
+    // Start the seed immediately, then replace the queue with the radio.
+    if (!seed.videoId.empty()) playItems({seed}, 0);
+    toast(T("toast.loading_radio"));
+    auto items = std::make_shared<std::vector<ytm::Item>>();
+    auto err = std::make_shared<std::string>();
+    async([this, seed, items, err] { *items = yt.watchPlaylist(seed.videoId, seed.playlistId, seed.params, err.get()); },
+          [this, seed, items, err] {
+              if (items->empty()) { toast(T("toast.radio_failed") + ": " + *err); return; }
+              if (!seed.videoId.empty()) {
+                  // Seed is already playing: append the rest after it.
+                  std::vector<YtmTrack> rest;
+                  for (auto &it : *items) if (it.videoId != seed.videoId) rest.push_back(it.toTrack());
+                  if (!rest.empty()) ytmcAppendQueue(rest.data(), (u32)std::min<size_t>(rest.size(), YTM_QUEUE_MAX - 1));
+              } else {
+                  playItems(*items, 0);
+              }
+          });
+}
+
+void App::enqueue(const std::vector<ytm::Item> &items) {
+    if (!ensureService()) { toast(T("toast.service_missing")); return; }
+    bool match = false;
+    for (auto &i : items) match |= i.needsMatch();
+    if (match) {
+        auto list = std::make_shared<std::vector<ytm::Item>>(items.begin(), items.begin() + std::min<size_t>(items.size(), 50));
+        toast(T("spotify.matching"));
+        async([this, list] {
+                  for (auto &i : *list) if (i.needsMatch()) matcher.match(yt, i);
+                  matcher.flush();
+              },
+              [this, list] {
+                  std::vector<ytm::Item> ok;
+                  for (auto &i : *list) if (!i.needsMatch() && !i.videoId.empty()) ok.push_back(i);
+                  for (auto &i : *list) if (!i.localPath.empty() && i.videoId.empty()) ok.push_back(i);
+                  if (ok.empty()) { toast(T("spotify.no_match")); return; }
+                  enqueue(ok);
+              });
+        return;
+    }
+    std::vector<YtmTrack> t;
+    for (auto &i : items) if (i.playable()) t.push_back(i.toTrack());
+    if (t.empty()) return;
+    ytmcAppendQueue(t.data(), (u32)t.size());
+    toast(i18n::trf("toast.added_queue", std::to_string(t.size())));
+}
+
+void App::playCollection(const ytm::Item &item, bool shuffle) {
+    if (item.browseId.rfind("lp:", 0) == 0) {
+        ytm::LocalPlaylist pl;
+        if (!ytm::loadLocalPlaylist(item.browseId.substr(3), pl) || pl.items.empty()) { toast(T("toast.nothing_to_play")); return; }
+        playItems(pl.items, 0, shuffle);
+        return;
+    }
+    toast(T("status.loading"));
+    if (spotify::isSpotifyBrowse(item.browseId)) {
+        auto page = std::make_shared<ytm::Page>();
+        std::string id = item.browseId.substr(strlen(spotify::kBrowsePrefix));
+        async([this, id, page] { *page = sp.tracks(id); },
+              [this, page, shuffle] {
+                  if (page->shelves.empty() || page->shelves[0].items.empty()) {
+                      toast(page->ok() ? T("toast.nothing_to_play") : page->error);
+                      return;
+                  }
+                  playSpotify(page->shelves[0].items, 0, shuffle);
+              });
+        return;
+    }
+    auto items = std::make_shared<std::vector<ytm::Item>>();
+    async([this, item, items] {
+              if (!item.browseId.empty()) {
+                  ytm::Page p = yt.browse(item.browseId, item.params);
+                  for (auto &s : p.shelves) for (auto &i : s.items) if (i.playable()) items->push_back(i);
+              }
+              if (items->empty() && !item.playlistId.empty()) *items = yt.watchPlaylist("", item.playlistId);
+          },
+          [this, items, shuffle] {
+              if (items->empty()) { toast(T("toast.nothing_to_play")); return; }
+              playItems(*items, 0, shuffle);
+          });
+}
+
+void App::downloadCollection(const ytm::Item &item) {
+    auto items = std::make_shared<std::vector<ytm::Item>>();
+    async([this, item, items] {
+              ytm::Page p = yt.browse(item.browseId, item.params);
+              for (auto &s : p.shelves) for (auto &i : s.items) if (!i.videoId.empty()) items->push_back(i);
+          },
+          [this, items] {
+              int n = 0;
+              for (auto &i : *items) if (!DownloadManager::isDownloaded(i.videoId)) { dl.enqueue(i); n++; }
+              toast(i18n::trf("toast.downloads_queued", std::to_string(n)));
+          });
+}
+
+void App::openItem(const ytm::Item &item, const std::vector<ytm::Item> *context, int index, bool radio) {
+    using ytm::ItemType;
+    if (item.type == ItemType::Radio && item.videoId.empty()) { playRadio(item); return; }
+    if (item.playable()) {
+        if (radio && !item.videoId.empty() && item.localPath.empty()) playRadio(item);
+        else if (context) playItems(*context, index);
+        else playItems({item}, 0);
+        return;
+    }
+    if (spotify::isSpotifyBrowse(item.browseId)) {
+        push(makeSpotifyPlaylistView(item.title, item.browseId.substr(strlen(spotify::kBrowsePrefix))));
+        return;
+    }
+    if (item.browseId.rfind("lp:", 0) == 0) { push(makeLocalPlaylistView(item.title, item.browseId.substr(3))); return; }
+    if (!item.browseId.empty()) { push(makeBrowseView(item.title, item.browseId, item.params)); return; }
+    if (!item.playlistId.empty()) { playRadio(item); return; }
+    toast(T("toast.unsupported"));
+}
+
+// ------------------------------------------------------- local playlists
+
+void App::localPlaylistsChanged() {
+    m_localPls = ytm::listLocalPlaylists();
+    exportOverlayLibrary();
+}
+
+void App::newLocalPlaylist(const ytm::Item *first) {
+    std::string name = keyboard(T("playlist.name"), "");
+    if (name.empty()) return;
+    std::string id = ytm::createLocalPlaylist(name);
+    if (id.empty()) { toast(T("toast.failed")); return; }
+    if (first) {
+        ytm::Item it = *first;
+        it.params.clear();
+        ytm::addToLocalPlaylist(id, it);
+        toast(i18n::trf("playlist.added", name));
+    } else {
+        toast(i18n::trf("playlist.created", name));
+    }
+    localPlaylistsChanged();
+}
+
+void App::addToPlaylistMenu(const ytm::Item &item) {
+    std::vector<MenuOption> opts;
+    opts.push_back({T("playlist.new"), [this, item] { newLocalPlaylist(&item); }});
+    for (auto &pl : m_localPls) {
+        std::string id = pl.id, name = pl.name;
+        opts.push_back({name, [this, id, name, item] {
+            ytm::Item it = item;
+            it.params.clear();
+            if (ytm::addToLocalPlaylist(id, it)) toast(i18n::trf("playlist.added", name));
+            else toast(T("toast.failed"));
+        }});
+    }
+    opts.push_back({T("dialog.cancel"), nullptr});
+    menu(T("playlist.add_to"), opts);
+}
+
+void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context, int index) {
+    using ytm::ItemType;
+    std::vector<MenuOption> opts;
+    std::vector<ytm::Item> ctx = context ? *context : std::vector<ytm::Item>{};
+    if (item.playable()) {
+        opts.push_back({T("action.play"), [this, item, ctx, index] { if (!ctx.empty()) playItems(ctx, index); else playItems({item}, 0); }});
+        opts.push_back({T("action.add_queue"), [this, item] { enqueue({item}); }});
+        opts.push_back({T("playlist.add_to"), [this, item] { addToPlaylistMenu(item); }});
+        if (item.params.rfind("lp:", 0) == 0) {
+            // params = "lp:<playlist id>#<index>" for songs shown in a local playlist
+            std::string ref = item.params.substr(3);
+            size_t hash = ref.rfind('#');
+            if (hash != std::string::npos) {
+                std::string id = ref.substr(0, hash);
+                int idx = atoi(ref.c_str() + hash + 1);
+                opts.push_back({T("playlist.remove_from"), [this, id, idx] {
+                    if (ytm::removeFromLocalPlaylist(id, idx)) { toast(T("toast.deleted")); if (auto v = top()) v->refresh(*this); localPlaylistsChanged(); }
+                }});
+            }
+        }
+        if (!item.videoId.empty()) opts.push_back({T("action.radio"), [this, item] { playRadio(item); }});
+        if (!item.videoId.empty() && !DownloadManager::isDownloaded(item.videoId))
+            opts.push_back({T("action.download"), [this, item] { dl.enqueue(item); toast(T("toast.download_queued")); }});
+        if (!item.videoId.empty() && DownloadManager::isDownloaded(item.videoId))
+            opts.push_back({T("action.delete_download"), [this, item] {
+                DownloadManager::remove(item.videoId);
+                toast(T("toast.deleted"));
+                if (auto v = top()) v->refresh(*this);
+            }});
+        if (!item.videoId.empty() && loggedIn)
+            opts.push_back({T("action.like"), [this, item] {
+                auto ok = std::make_shared<bool>(false);
+                async([this, item, ok] { *ok = yt.rate(item.videoId, true); },
+                      [this, ok] { toast(*ok ? T("toast.liked") : T("toast.failed")); });
+            }});
+    } else {
+        if (!item.browseId.empty()) opts.push_back({T("action.open"), [this, item] { openItem(item); }});
+        if (item.type == ItemType::Album || item.type == ItemType::Playlist || item.type == ItemType::Radio) {
+            opts.push_back({T("action.play"), [this, item] { if (item.type == ItemType::Radio) playRadio(item); else playCollection(item, false); }});
+            opts.push_back({T("action.shuffle"), [this, item] { playCollection(item, true); }});
+        }
+        if (item.browseId.rfind("lp:", 0) == 0) {
+            std::string id = item.browseId.substr(3), name = item.title;
+            opts.push_back({T("playlist.rename"), [this, id, name] {
+                std::string n = keyboard(T("playlist.name"), name);
+                if (n.empty()) return;
+                ytm::LocalPlaylist pl;
+                if (ytm::loadLocalPlaylist(id, pl)) { pl.name = n; ytm::saveLocalPlaylist(pl); localPlaylistsChanged(); }
+            }});
+            opts.push_back({T("playlist.delete"), [this, id, name] {
+                menu(name, {{T("playlist.delete"), [this, id] {
+                                 ytm::deleteLocalPlaylist(id);
+                                 toast(T("toast.deleted"));
+                                 localPlaylistsChanged();
+                             }},
+                            {T("dialog.cancel"), nullptr}});
+            }});
+        }
+        if ((item.type == ItemType::Album || item.type == ItemType::Playlist) && !item.browseId.empty() &&
+            !spotify::isSpotifyBrowse(item.browseId) && item.browseId.rfind("lp:", 0) != 0)
+            opts.push_back({T("action.download_all"), [this, item] { downloadCollection(item); }});
+        if (!item.playlistId.empty() && item.type != ItemType::Radio)
+            opts.push_back({T("action.radio"), [this, item] { ytm::Item r = item; r.type = ItemType::Radio; playRadio(r); }});
+    }
+    opts.push_back({T("dialog.cancel"), nullptr});
+    menu(item.title, opts);
+}
+
+// ------------------------------------------------------------------ drawing
+
+void App::drawFocus(int x, int y, int w, int h, int radius) {
+    Color c = th.focus.withAlpha((uint8_t)(170 + 85 * pulse));
+    // Leave a small gap so the ring never paints over the focused element.
+    gfx.rrectOutline(x - 6, y - 6, w + 12, h + 12, radius + 6, 4, c);
+}
+
+// Draws `fn` (which renders something cover-fitted to w x h) blurred over the
+// whole screen, or into `dst`. Blur = a chain of half-size render targets down
+// and back up with linear filtering (cheap enough for video wallpapers).
+bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const SDL_Rect *dst, bool additive) {
+    if (level <= 0) {
+        if (!dst) return fn(kScreenW, kScreenH);
+        SDL_Rect vp{};
+        SDL_RenderGetViewport(m_renderer, &vp);
+        SDL_RenderSetViewport(m_renderer, dst);
+        bool ok = fn(dst->w, dst->h);
+        SDL_RenderSetViewport(m_renderer, &vp);
+        return ok;
+    }
+    int n = std::clamp(level, 1, 6) + 1;
+    int ow = 1280, oh = 720;
+    if ((int)m_blur.size() < n) m_blur.resize(n, nullptr);
+    for (int i = 0; i < n; i++) {
+        int w = std::max(4, ow >> (i + 1)), h = std::max(4, oh >> (i + 1));
+        if (!m_blur[i]) {
+            m_blur[i] = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
+            if (!m_blur[i]) return fn(kScreenW, kScreenH);
+            SDL_SetTextureScaleMode(m_blur[i], SDL_ScaleModeLinear);
+        }
+    }
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(m_renderer, &sx, &sy);
+    SDL_Texture *prevTarget = SDL_GetRenderTarget(m_renderer);
+    auto target = [&](SDL_Texture *t) {
+        SDL_SetRenderTarget(m_renderer, t);
+        SDL_RenderSetScale(m_renderer, 1, 1);
+    };
+    target(m_blur[0]);
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, additive ? 0 : 255);
+    SDL_RenderClear(m_renderer);
+    bool ok = fn(ow >> 1, oh >> 1);
+    if (ok) {
+        for (int i = 0; i < n; i++) SDL_SetTextureBlendMode(m_blur[i], SDL_BLENDMODE_NONE);
+        for (int i = 1; i < n; i++) { target(m_blur[i]); SDL_RenderCopy(m_renderer, m_blur[i - 1], nullptr, nullptr); }
+        for (int i = n - 2; i >= 0; i--) { target(m_blur[i]); SDL_RenderCopy(m_renderer, m_blur[i + 1], nullptr, nullptr); }
+    }
+    SDL_SetRenderTarget(m_renderer, prevTarget);
+    SDL_RenderSetScale(m_renderer, sx, sy);
+    if (ok) {
+        SDL_SetTextureBlendMode(m_blur[0], additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_NONE);
+        SDL_RenderCopy(m_renderer, m_blur[0], nullptr, dst);
+    }
+    return ok;
+}
+
+void App::drawSpinner(int cx, int cy, int r) {
+    float t = nowMs() / 1000.0f * 6.0f;
+    for (int i = 0; i < 8; i++) {
+        float a = i * (float)M_PI / 4;
+        int alpha = 60 + (int)(195 * std::fmod((i - t) / 8.0f + 100.0f, 1.0f));
+        gfx.circle(cx + (int)(std::cos(a) * r), cy + (int)(std::sin(a) * r), std::max(2, r / 5), th.text.withAlpha((uint8_t)alpha));
+    }
+}
+
+void App::draw() {
+    m_hits.clear();
+    // UI scale applies to the main shell; full-screen pages (setup, player)
+    // are designed for the native 1280x720 canvas.
+    {
+        ViewPtr tv = top();
+        bool native = tv && (tv->modal() || tv->fullscreen());
+        float sc = native ? 1.0f : std::clamp(cfg.uiScale, 80, 130) / 100.0f;
+        m_frameScale = sc;
+        gfx.setScale(sc);
+        setLayout((int)std::lround(1280 / sc), (int)std::lround(720 / sc));
+    }
+    SDL_SetRenderDrawColor(m_renderer, th.bg.r, th.bg.g, th.bg.b, 255);
+    SDL_RenderClear(m_renderer);
+    // Custom wallpaper: panels become see-through so it shows between them.
+    bool wall = drawBlurred(cfg.backgroundBlur, [this](int w, int h) { return bg.draw(m_renderer, w, h); });
+    if (wall) gfx.rect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, (uint8_t)(cfg.backgroundDim * 255 / 100)});
+    Color panelSolid = th.panel;
+    if (wall) th.panel = th.panel.withAlpha(th.light ? 215 : 190);
+    ViewPtr v = top();
+    if (v && v->modal()) {
+        v->draw(*this, 0);
+    } else if (v && v->fullscreen()) {
+        v->draw(*this, 0);
+        drawPlayerBar();
+        drawFooter();
+    } else {
+        drawSidebar();
+        gfx.rrect(kMainX, kMainY, kMainW, kPanelBottom - kMainY, 12, th.panel);
+        drawTopBar();
+        if (v) {
+            int contentTop = kMainY + kTopBarH + 6;
+            if (v->showHeader()) {
+                drawHeader(*v);
+                contentTop += v->chips().empty() ? 60 : 114;   // room for the focus ring below the chips
+            }
+            v->draw(*this, contentTop);
+        }
+        drawPlayerBar();
+        drawFooter();
+    }
+    th.panel = panelSolid;
+    drawToast();
+    if (m_menu.open) drawMenu();
+    drawSplash();
+}
+
+void App::applyBackground() {
+    if (cfg.background.empty()) bg.clear();
+    else bg.load(std::string(ytm::kBackgroundDir) + "/" + cfg.background);
+}
+
+void App::drawSplash() {
+    u64 t = nowMs();
+    if (t >= m_splashUntil) return;
+    u64 left = m_splashUntil - t;
+    uint8_t a = left > 350 ? 255 : (uint8_t)(255 * left / 350);
+    gfx.rect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, a});
+    int wh = 110, ww = kWordW * wh / kWordH;
+    gfx.asset("wordmark.png", (kScreenW - ww) / 2, (kScreenH - wh) / 2, ww, wh, Color{255, 255, 255, a});
+}
+
+void App::drawSidebar() {
+    bool sideFocus = m_area == Area::Sidebar;
+    // Panel 1: brand + Home / Search
+    gfx.rrect(kGap, kGap, kSidebarW - 2 * kGap, kNavPanelH, 12, th.panel);
+    int ww = kWordW * 36 / kWordH;
+    gfx.asset("wordmark.png", 26, 22, ww, 36, th.text);
+    for (int i = 0; i < kNavCount; i++) {
+        int y = 68 + i * 42;
+        bool active = m_section == kNav[i].sec;
+        bool foc = sideFocus && m_sideSel == i;
+        if (foc || active) gfx.rrect(18, y, kSidebarW - 52, 38, 8, foc ? th.surfaceHi : th.surface);
+        if (active) gfx.rrect(18, y + 9, 4, 20, 2, th.accent);
+        Color c = active || foc ? th.text : th.textDim;
+        gfx.icon(kNav[i].icon, 32, y + 6, 26, active ? th.accent : c);
+        gfx.text(T(kNav[i].key), 72, y + 7, 20, c, kSidebarW - 100);
+        if (foc) drawFocus(18, y, kSidebarW - 52, 38, 8);
+        int sec = kNav[i].sec, idx = i;
+        hit(18, y, kSidebarW - 52, 38, [this, sec, idx] { m_sideSel = idx; switchSection(sec); });
+    }
+
+    // Panel 2: library
+    int py = kGap + kNavPanelH + kGap, ph = kPanelBottom - py;
+    gfx.rrect(kGap, py, kSidebarW - 2 * kGap, ph, 12, th.panel);
+    gfx.icon(Gfx::Icon::Library, 28, py + 16, 24, th.textDim);
+    gfx.text(T("nav.library"), 64, py + 15, 20, th.textDim, 200);
+    hit(18, py + 8, 240, 36, [this] { switchSection(SecLibrary); });
+
+    // chips, wrapped over two rows
+    int cx = 22, cy = py + 52;
+    for (int i = 0; i < kLibChipCount; i++) {
+        std::string label = T(kLibChips[i]);
+        int w = gfx.measure(label, 15) + 26;
+        if (cx + w > kSidebarW - 22) { cx = 22; cy += 38; }
+        bool sel = i == m_libChip;
+        gfx.rrect(cx, cy, w, 30, 15, sel ? th.text : th.chip);
+        gfx.text(label, cx + w / 2, cy + 5, 15, sel ? th.panel : th.chipText, 0, Align::Center);
+        if (sideFocus && m_sideSel == kChipRow && i == m_chipFocus) drawFocus(cx, cy, w, 30, 15);
+        int idx = i;
+        hit(cx, cy, w, 30, [this, idx] { m_sideSel = kChipRow; m_chipFocus = m_libChip = idx; reloadLibrary(); });
+        cx += w + 8;
+    }
+
+    // list
+    int listY = cy + 44, listH = kPanelBottom - 10 - listY;
+    auto entries = libraryEntries();
+    if (m_libLoading && entries.empty()) { drawSpinner(kSidebarW / 2, listY + 40, 14); return; }
+    if (entries.empty()) {
+        gfx.text(T("library.empty"), kSidebarW / 2, listY + 30, 16, th.textFaint, kSidebarW - 60, Align::Center);
+        return;
+    }
+    int sel = m_sideSel - kListStart;
+    if (sideFocus && sel >= 0) {
+        float selY = (float)sel * kLibRowH;
+        if (selY - m_libScroll > listH - kLibRowH) m_libScroll = selY - (listH - kLibRowH);
+        if (selY < m_libScroll) m_libScroll = selY;
+    }
+    SDL_Rect clip{kGap, listY, kSidebarW - 2 * kGap, listH};
+    gfx.clip(&clip);
+    for (int i = 0; i < (int)entries.size(); i++) {
+        int y = listY + i * kLibRowH - (int)m_libScroll;
+        if (y + kLibRowH < listY || y > listY + listH) continue;
+        const ytm::Item &it = entries[i];
+        bool foc = sideFocus && sel == i;
+        if (foc) gfx.rrect(16, y, kSidebarW - 48, kLibRowH - 6, 8, th.surfaceHi);
+        bool special = it.browseId.rfind("nx:", 0) == 0;
+        if (special) {
+            gfx.rrect(22, y + 4, 46, 46, 6, th.surface);
+            Gfx::Icon ic = it.browseId == "nx:signin" ? Gfx::Icon::Account
+                         : it.browseId == "nx:spotify" ? Gfx::Icon::Playlist
+                         : it.browseId == "nx:offline0" ? Gfx::Icon::Download : Gfx::Icon::Drive;
+            if (it.browseId == "nx:spotify") gfx.asset("spotify.png", 31, y + 13, 28, 28, rgb(0x1ED760));
+            else gfx.icon(ic, 33, y + 15, 24, th.accent);
+        } else {
+            bool round = it.type == ytm::ItemType::Artist;
+            if (round) gfx.circle(45, y + 27, 23, th.surface);
+            gfx.image(it.thumb, 22, y + 4, 46, 46, th.surface);
+        }
+        gfx.text(it.title, 80, y + 6, 17, th.text, kSidebarW - 120);
+        gfx.text(it.subtitle, 80, y + 29, 14, th.textDim, kSidebarW - 120);
+        if (foc) drawFocus(16, y, kSidebarW - 48, kLibRowH - 6, 8);
+        int idx = i;
+        hit(16, std::max(y, listY), kSidebarW - 48, kLibRowH - 6, [this, idx] {
+            m_sideSel = idx + kListStart;
+            sidebarActivate();
+        });
+    }
+    gfx.clip(nullptr);
+    int total = (int)entries.size() * kLibRowH;
+    if (total > listH) {
+        int barH = std::max(30, listH * listH / total);
+        int barY = listY + (int)((listH - barH) * (m_libScroll / std::max(1.0f, (float)(total - listH))));
+        gfx.rrect(kSidebarW - 22, barY, 4, barH, 2, th.textFaint);
+    }
+}
+
+void App::drawStatusIcons(int right, int y) {
+    u32 pct = 0;
+    PsmChargerType charger = PsmChargerType_Unconnected;
+    psmGetBatteryChargePercentage(&pct);
+    psmGetChargerType(&charger);
+    int x = right;
+    x -= gfx.text(std::to_string(pct) + "%", x, y + 2, 16, th.textDim, 0, Align::Right) + 6;
+    x -= 26;
+    gfx.icon(Gfx::Icon::Battery, x, y, 24, charger != PsmChargerType_Unconnected ? th.accent : th.textDim);
+    x -= 30;
+    gfx.icon(Gfx::Icon::Wifi, x, y, 22, online ? th.textDim : th.textFaint.withAlpha(110));
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    char clock[16];
+    snprintf(clock, sizeof(clock), "%02d:%02d", lt.tm_hour, lt.tm_min);
+    gfx.text(clock, x - 12, y, 20, th.text, 0, Align::Right);
+}
+
+void App::drawTopBar() {
+    int y = kMainY + 12;
+    m_tbItems.clear();
+    auto item = [&](int x, int yy, int w, int h, int idx) {
+        hit(x, yy, w, h, [this, idx] { topBarAction(idx); });
+        m_tbItems.push_back({SDL_Rect{x, yy, w, h}, [this, idx] { topBarAction(idx); }, false, false});
+    };
+    // back
+    int bx = kContentX + 2;
+    bool canBack = m_stack.size() > 1 || m_section != SecHome;
+    gfx.circle(bx + 18, y + 20, 18, th.bg.withAlpha(200));
+    gfx.icon(Gfx::Icon::ChevronLeft, bx + 6, y + 8, 24, canBack ? th.text : th.textFaint);
+    item(bx, y + 2, 36, 36, TopBack);
+    // search pill
+    int sx = bx + 52, sw = 400;
+    gfx.rrect(sx, y, sw, 40, 20, th.surface);
+    gfx.icon(Gfx::Icon::Search, sx + 14, y + 9, 22, th.textDim);
+    gfx.text(T("search.placeholder"), sx + 46, y + 9, 17, th.textFaint, sw - 60);
+    item(sx, y, sw, 40, TopSearch);
+    // right side: account, settings, now playing, status
+    int ax = kMainX + kMainW - 52;
+    gfx.circle(ax + 18, y + 20, 18, th.surface);
+    if (!accountPhoto.empty()) gfx.image(accountPhoto, ax + 2, y + 4, 32, 32, th.surface);
+    else gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
+    item(ax, y + 2, 36, 36, TopAccount);
+    int gx = ax - 48;
+    gfx.icon(Gfx::Icon::Settings, gx + 6, y + 8, 24, m_section == SecSettings ? th.accent : th.textDim);
+    item(gx, y + 2, 36, 36, TopSettings);
+    int px = gx - 48;
+    gfx.icon(Gfx::Icon::Maximize, px + 7, y + 9, 22, th.textDim);
+    item(px, y + 2, 36, 36, TopPlayer);
+    drawStatusIcons(px - 22, y + 9);
+    drawBarFocus(m_tbItems, m_topSel, Area::TopBar);
+}
+
+void App::drawHeader(View &v) {
+    int y = kMainY + kTopBarH + 4;
+    std::string title = v.title();
+    int tw = gfx.text(title, kContentX, y, 32, th.text, kContentW - 260);
+    std::string sub = v.subtitle();
+    std::string st = v.statusText();
+    if (!sub.empty()) gfx.text(sub, kContentX + tw + 16, y + 13, 17, th.textDim, kContentW - tw - 280);
+    if (!st.empty() && st != T("status.loaded")) gfx.text(st, kContentX + kContentW, y + 13, 15, th.textFaint, 240, Align::Right);
+    auto chips = v.chips();
+    int x = kContentX, cy = y + 52;
+    for (int i = 0; i < (int)chips.size(); i++) {
+        int w = gfx.measure(chips[i], 17) + 34;
+        if (x + w > kContentX + kContentW) break;
+        bool sel = i == v.chipIndex();
+        gfx.rrect(x, cy, w, 36, 18, sel ? th.text : th.chip);
+        gfx.text(chips[i], x + w / 2, cy + 7, 17, sel ? th.panel : th.chipText, 0, Align::Center);
+        int idx = i;
+        hit(x, cy, w, 36, [this, idx] { if (auto t = top()) t->selectChip(*this, idx); });
+        x += w + 10;
+    }
+}
+
+void App::drawPlayerBar() {
+    const YtmStatus &s = status;
+    int y = kPlayerY;
+    bool has = s.queue_index >= 0;
+    // left: cover + title
+    if (has) gfx.image(s.track.thumb, 16, y + 8, 50, 50, th.surface);
+    else { gfx.rrect(16, y + 8, 50, 50, 6, th.surface); gfx.asset("logo_mask.png", 25, y + 16, 282 * 34 / 309, 34, th.textFaint); }
+    std::string title = has ? s.track.title : T("player.nothing");
+    std::string sub = has ? std::string(s.track.artist) : (!service ? T("status.no_service") : std::string());
+    gfx.text(title, 80, y + 11, 17, th.text, 250);
+    gfx.text(sub, 80, y + 35, 14, th.textDim, 250);
+    m_pbItems.clear();
+    auto item = [&](int x, int yy, int w, int h, std::function<void()> fn, bool primary = false) {
+        hit(x, yy, w, h, fn);
+        m_pbItems.push_back({SDL_Rect{x, yy, w, h}, std::move(fn), false, primary});
+    };
+    hit(10, y, 330, kPlayerH, [this] { openNowPlaying(); });
+    m_pbItems.push_back({SDL_Rect{16, y + 8, 312, 50}, [this] { openNowPlaying(); }, false, false});
+    if (has) {
+        gfx.icon(s.liked ? Gfx::Icon::HeartFill : Gfx::Icon::Heart, 344, y + 22, 22, s.liked ? th.accent : th.textDim);
+        item(336, y + 14, 38, 38, [this] { likeCurrent(); });
+    }
+
+    // centre: transport + progress
+    int cx = kScreenW / 2, iy = y + 6;
+    struct B { int dx; Gfx::Icon icon; bool active; std::function<void()> fn; };
+    B btns[] = {
+        {-104, Gfx::Icon::Shuffle, s.shuffle != 0, [this] { ytmcSetShuffle(!status.shuffle); }},
+        {-52, Gfx::Icon::Prev, false, [] { ytmcPrev(); }},
+        {52, Gfx::Icon::Next, false, [] { ytmcNext(); }},
+        {104, s.repeat == YtmRepeat_One ? Gfx::Icon::RepeatOne : Gfx::Icon::Repeat, s.repeat != YtmRepeat_Off,
+         [this] { ytmcSetRepeat((status.repeat + 1) % 3); }},
+    };
+    for (auto &b : btns) {
+        int bx = cx + b.dx;
+        gfx.icon(b.icon, bx - 11, iy + 6, 22, b.active ? th.accent : th.textDim);
+        if (b.active) gfx.circle(bx, iy + 33, 2, th.accent);
+        hit(bx - 18, iy, 36, 34, b.fn);
+        m_pbItems.push_back({SDL_Rect{bx - 16, iy + 1, 32, 32}, b.fn, false, false});
+    }
+    gfx.circle(cx, iy + 17, 17, th.text);
+    gfx.icon(s.state == YtmState_Playing ? Gfx::Icon::Pause : Gfx::Icon::Play, cx - 9, iy + 8, 18, th.bg);
+    if (s.state == YtmState_Loading) drawSpinner(cx, iy + 17, 22);
+    hit(cx - 20, iy, 40, 36, [] { ytmcTogglePause(); });
+    m_pbItems.push_back({SDL_Rect{cx - 17, iy, 34, 34}, [] { ytmcTogglePause(); }, false, true});
+
+    int barW = std::clamp(kScreenW - 860, 180, 400), barX = cx - barW / 2, barY = y + 48;
+    gfx.text(ytm::formatDuration(s.position_ms), barX - 10, barY - 8, 13, th.textFaint, 0, Align::Right);
+    gfx.text(ytm::formatDuration(s.duration_ms), barX + barW + 10, barY - 8, 13, th.textFaint);
+    gfx.rrect(barX, barY, barW, 4, 2, th.surfaceHi);
+    if (s.duration_ms) {
+        int fill = (int)((u64)barW * std::min(s.position_ms, s.duration_ms) / s.duration_ms);
+        gfx.rrect(barX, barY, std::max(4, fill), 4, 2, th.text);
+    }
+    u32 dur = s.duration_ms;
+    hit(barX, barY - 8, barW, 20, [this, barX, barW, dur] {
+        if (dur) ytmcSeek((u32)((u64)std::clamp(tapX - barX, 0, barW) * dur / barW));
+    });
+
+    // right: lyrics, queue, volume, full screen
+    int rx = kScreenW - 280;
+    bool fs = top() && top()->fullscreen();
+    gfx.icon(Gfx::Icon::Mic, rx, y + 20, 22, fs ? th.accent : th.textDim);
+    item(rx - 8, y + 12, 38, 38, [this] { openNowPlaying(0); });
+    gfx.icon(Gfx::Icon::Queue, rx + 40, y + 20, 22, th.textDim);
+    item(rx + 32, y + 12, 38, 38, [this] { openNowPlaying(1); });
+    gfx.icon(s.volume <= 0.001f ? Gfx::Icon::VolumeMute : Gfx::Icon::Volume, rx + 82, y + 20, 22, th.textDim);
+    int vx = rx + 114, vw = 100;
+    gfx.rrect(vx, y + 30, vw, 4, 2, th.surfaceHi);
+    gfx.rrect(vx, y + 30, std::max(4, (int)(vw * std::min(1.0f, s.volume))), 4, 2, m_volAdjust ? th.accent : th.text);
+    if (m_volAdjust) gfx.text(std::to_string((int)std::lround(s.volume * 100)) + "%", vx + vw / 2, y + 6, 13, th.accent, 0, Align::Center);
+    hit(vx - 4, y + 18, vw + 8, 28, [this, vx, vw] {
+        setVolume(std::clamp((float)(tapX - vx) / vw, 0.0f, 1.0f));
+    });
+    m_pbItems.push_back({SDL_Rect{rx + 74, y + 12, vw + 48, 38}, nullptr, true, false});
+    gfx.icon(fs ? Gfx::Icon::Minimize : Gfx::Icon::Maximize, kScreenW - 44, y + 20, 22, th.textDim);
+    item(kScreenW - 52, y + 12, 38, 38, [this] {
+        if (top() && top()->fullscreen()) pop(); else openNowPlaying();
+    });
+    drawBarFocus(m_pbItems, m_pbSel, Area::PlayerBar);
+}
+
+void App::drawBarFocus(std::vector<BarItem> &items, int &sel, Area area) {
+    std::stable_sort(items.begin(), items.end(), [](const BarItem &a, const BarItem &b) { return a.r.x < b.r.x; });
+    if (items.empty()) return;
+    sel = std::clamp(sel, 0, (int)items.size() - 1);
+    if (m_area != area) return;
+    if (auto v = top(); v && v->modal()) return;
+    const SDL_Rect &r = items[sel].r;
+    // Square-ish targets (icon buttons) get a circle, wide ones a rounded box
+    // that follows the cover art's corners.
+    bool round = std::abs(r.w - r.h) <= 6;
+    drawFocus(r.x, r.y, r.w, r.h, round ? std::min(r.w, r.h) / 2 : 8);
+}
+
+void App::enterBar(Area area) {
+    if (m_area == Area::Content || m_area == Area::Sidebar) m_barReturn = m_area;
+    m_area = area;
+    m_volAdjust = false;
+    if (area == Area::PlayerBar) {
+        for (int i = 0; i < (int)m_pbItems.size(); i++) if (m_pbItems[i].primary) m_pbSel = i;
+    } else {
+        m_topSel = m_barReturn == Area::Sidebar ? 0 : std::min(1, std::max(0, (int)m_tbItems.size() - 1));
+    }
+}
+
+void App::updateBar(const Input &in) {
+    bool topBar = m_area == Area::TopBar;
+    auto &items = topBar ? m_tbItems : m_pbItems;
+    int &sel = topBar ? m_topSel : m_pbSel;
+    if (items.empty()) { m_area = m_barReturn; return; }
+    sel = std::clamp(sel, 0, (int)items.size() - 1);
+    if (m_volAdjust) {
+        float v = status.volume;
+        if (in.repeat(HidNpadButton_AnyLeft)) { setVolume(std::max(0.0f, std::round(v * 20 - 1) / 20)); return; }
+        if (in.repeat(HidNpadButton_AnyRight)) { setVolume(std::min(1.0f, std::round(v * 20 + 1) / 20)); return; }
+        if (in.pressed(HidNpadButton_A) || in.pressed(HidNpadButton_B) || in.repeat(HidNpadButton_AnyUp) ||
+            in.repeat(HidNpadButton_AnyDown))
+            m_volAdjust = false;
+        return;
+    }
+    if (in.repeat(HidNpadButton_AnyLeft)) { if (sel > 0) sel--; return; }
+    if (in.repeat(HidNpadButton_AnyRight)) { if (sel + 1 < (int)items.size()) sel++; return; }
+    bool back = in.pressed(HidNpadButton_B) || (topBar ? in.repeat(HidNpadButton_AnyDown) : in.repeat(HidNpadButton_AnyUp));
+    if (back) { m_area = m_barReturn; return; }
+    if (in.pressed(HidNpadButton_A)) {
+        if (items[sel].volume) { m_volAdjust = true; return; }
+        auto fn = items[sel].fn;
+        Area ret = m_barReturn;
+        if (fn) fn();
+        if (!topBar && m_area == Area::PlayerBar) return;   // stay on the transport controls
+        if (m_area != Area::Content && m_area != Area::Sidebar) m_area = ret;
+    }
+}
+
+void App::drawFooter() {
+    int y = kFooterY;
+    std::vector<std::pair<std::string, std::string>> hints;
+    ViewPtr v = top();
+    bool fs = v && v->fullscreen();
+    bool side = m_area == Area::Sidebar && !fs;
+    bool bar = (m_area == Area::TopBar || m_area == Area::PlayerBar) && !fs;
+    if (bar) {
+        if (m_volAdjust) hints.push_back({GLYPH_DPAD, T("settings.volume")});
+    } else if (side) {
+        hints.push_back({GLYPH_L GLYPH_R, T("hint.library_tabs")});
+        if (m_sideSel >= kListStart) hints.push_back({GLYPH_Y, T("hint.options")});
+    } else if (v) for (auto &h : v->hints()) hints.push_back(h);
+    hints.push_back({GLYPH_PLUS, fs ? T("hint.close_player") : T("hint.player")});
+    std::string back = bar ? T("hint.back") : side ? T("hint.exit") : (!fs && m_stack.size() <= 1 ? T("hint.menu") : T("hint.back"));
+    hints.push_back({GLYPH_B, back});
+    hints.push_back({GLYPH_A, T("hint.ok")});
+    // Left: media shortcuts that work from every screen.
+    int lx = 18;
+    auto shortcut = [&](const std::string &glyph, Gfx::Icon icon, const std::string &label) {
+        int gw;
+        if (glyph == "RS") {
+            gw = gfx.measure("RS", 12) + 12;
+            gfx.rrect(lx, y + 3, gw, 20, 10, th.textDim);
+            gfx.text("RS", lx + gw / 2, y + 5, 12, th.bg, 0, Align::Center);
+        } else gw = gfx.text(glyph, lx, y + 2, 19, th.textDim);
+        lx += gw + 5;
+        gfx.icon(icon, lx, y + 4, 16, th.textDim);
+        lx += 20;
+        lx += gfx.text(label, lx, y + 4, 15, th.textDim) + 18;
+    };
+    bool playing = status.state == YtmState_Playing;
+    shortcut(GLYPH_ZL, Gfx::Icon::Prev, T("hint.prev"));
+    shortcut("RS", playing ? Gfx::Icon::Pause : Gfx::Icon::Play, playing ? T("hint.pause") : T("hint.play"));
+    shortcut(GLYPH_ZR, Gfx::Icon::Next, T("hint.next"));
+    shortcut(GLYPH_MINUS, Gfx::Icon::Moon, T("hint.screen_off"));
+    if (!online) gfx.text(T("status.offline"), lx, y + 4, 15, th.accent);
+    int x = kScreenW - 18;
+    for (int i = (int)hints.size() - 1; i >= 0; i--) {
+        int w = gfx.text(hints[i].second, x, y + 4, 15, th.textDim, 0, Align::Right);
+        x -= w + 5;
+        int gw = gfx.text(hints[i].first, x, y + 2, 19, th.textDim, 0, Align::Right);
+        x -= gw + 20;
+        if (x < lx + 40) break;
+    }
+}
+
+void App::drawToast() {
+    if (m_toast.empty() || nowMs() > m_toastUntil) return;
+    int w = std::min(900, gfx.measure(m_toast, 18) + 48);
+    int x = (kScreenW - w) / 2, y = kPlayerY - 64;
+    gfx.rrect(x, y, w, 44, 22, rgb(0x050505, 235));
+    gfx.text(m_toast, kScreenW / 2, y + 11, 18, rgb(0xFFFFFF), w - 40, Align::Center);
+}
+
+void App::drawMenu() {
+    gfx.rect(0, 0, kScreenW, kScreenH, rgb(0x000000, 150));
+    int w = 540, rowH = 54;
+    int h = 76 + (int)m_menu.opts.size() * rowH + 16;
+    int x = (kScreenW - w) / 2, y = (kScreenH - h) / 2;
+    gfx.rrect(x, y, w, h, 16, th.surface);
+    gfx.text(m_menu.title, x + 28, y + 22, 22, th.text, w - 56);
+    gfx.rect(x + 20, y + 64, w - 40, 1, th.divider);
+    for (int i = 0; i < (int)m_menu.opts.size(); i++) {
+        int ry = y + 76 + i * rowH;
+        bool f = i == m_menu.sel;
+        if (f) gfx.rrect(x + 14, ry, w - 28, rowH - 6, 10, th.surfaceHi);
+        gfx.text(m_menu.opts[i].label, x + 34, ry + 12, 20, f ? th.text : th.textDim, w - 68);
+        if (f) drawFocus(x + 14, ry, w - 28, rowH - 6, 10);
+        int idx = i;
+        hit(x + 14, ry, w - 28, rowH - 6, [this, idx] {
+            m_menu.open = false;
+            auto fn = m_menu.opts[idx].action;
+            if (fn) fn();
+        });
+    }
+}

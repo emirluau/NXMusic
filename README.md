@@ -37,6 +37,11 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Parental mode hides songs marked explicit, with an optional PIN to turn it off.
 
 **Library**
+
+<p align="center">
+  <img src="docs/images/playlist.jpg" alt="A playlist on the console with its cover collage and edit button" width="800">
+</p>
+
 - Your YouTube Music playlists, albums and artists.
 - Your Spotify playlists and liked songs. They play from YouTube Music, and every match is remembered, so a song is only looked up once.
 - Your own playlists, saved on the SD card. They also appear under **Library → Playlists**. Import and export them as M3U files (`sdmc:/music/playlists`).
@@ -46,6 +51,15 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - A ♥ button that adds the current song to **Favorites**. When you are signed in to YouTube Music it also likes the song there.
 
 **Interface**
+
+<p align="center">
+  <img src="docs/images/nowplaying.jpg" alt="Full-screen player with synced lyrics" width="800">
+</p>
+
+<p align="center">
+  <img src="docs/images/settings.jpg" alt="Settings with a video background" width="800">
+</p>
+
 - Synced lyrics from [LRCLIB](https://lrclib.net), falling back to YouTube Music's own lyrics, with an adjustable offset.
 - Full-screen player with audio visualizers.
 - Dark, light and OLED themes, accent colours (or one taken from the cover of the playing song), image and video backgrounds, adjustable UI scale (also in the full-screen player).
@@ -59,7 +73,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 **Overlay**
 
 <p align="center">
-  <img src="docs/images/overlay.jpg" alt="NXMusic overlay over the HOME menu" width="800">
+  <img src="docs/images/overlay.jpg" alt="NXMusic overlay over a game" width="800">
 </p>
 
 - Cover, title, artist, and a seek bar you can drag.
@@ -191,6 +205,10 @@ To sign out, use **Settings → Accounts → YouTube Music → Sign out**. This 
 > ⚠️ `cookies.txt` gives full access to your Google account. Never share it. If you lose your SD card, sign out of all sessions in your Google account.
 
 ### Spotify
+
+<p align="center">
+  <img src="docs/images/setup-spotify.jpg" alt="Spotify step of the setup wizard" width="800">
+</p>
 
 Spotify does not allow its audio to be played on the Switch. NXMusic **reads your playlists and liked songs from Spotify** and plays each song from YouTube Music, matched by title, artist and length.
 

@@ -71,6 +71,7 @@ bool Config::load(const char *path) {
     speed       = j.value("speed", speed);
     crossfadeSec = j.value("crossfade_s", crossfadeSec);
     updateRepo  = j.value("update_repo", updateRepo);
+    if (updateRepo.empty()) updateRepo = Config().updateRepo;
     highQuality = j.value("high_quality", highQuality);
     eqPreset    = j.value("eq_preset", eqPreset);
     spotifyClientId = j.value("spotify_client_id", spotifyClientId);

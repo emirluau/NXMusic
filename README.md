@@ -75,7 +75,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 3. Restart the console. The background service starts at boot.
 4. Open **NXMusic** from the Homebrew Menu. A short setup wizard walks you through language, theme, YouTube Music and Spotify. You can skip every account step.
 
-To update later, open **Settings → About → Check for updates**. Set the update source to this repository (`owner/repo`) first.
+To update later, open **Settings → About → Check for updates**. It checks this repository by default.
 
 Optionally, put curl's [`cacert.pem`](https://curl.se/docs/caextract.html) at `sdmc:/config/nxmusic/cacert.pem` to turn on HTTPS certificate checks.
 

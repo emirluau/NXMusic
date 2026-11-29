@@ -53,7 +53,8 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 
 - Synced lyrics from [LRCLIB](https://lrclib.net) and YouTube Music.
 - Full-screen player with audio visualizers.
-- Themes, accent colours, image and video backgrounds, adjustable interface size.
+- Fully customizable look: themes, accent colours, image and video backgrounds, blur, dimming and interface size.
+- Theme presets: save your look and switch between presets in **Settings → Appearance**.
 - English, Turkish, German and Spanish.
 - Touch screen and controller support.
 

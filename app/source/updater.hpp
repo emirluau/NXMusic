@@ -7,6 +7,7 @@ namespace updater {
 
 struct Release {
     std::string tag, version, zipUrl, error;
+    std::string notes;          // release description (Markdown)
     bool newer = false;
 };
 

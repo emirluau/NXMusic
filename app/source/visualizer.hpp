@@ -50,6 +50,7 @@ private:
     void gradientBg(App &app, const Layout &l, int strength);
     void spectrum(App &app, const Layout &l);
     void circle(App &app, const std::string &cover, const Layout &l);
+    void clock(App &app, const Layout &l);
     bool drawVideo(App &app, const Layout &l, int dimPct);
     void updateVideo(App &app, bool wanted);
     void wave(App &app, const Layout &l);

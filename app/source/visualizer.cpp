@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 
 namespace viz {
 
@@ -67,6 +68,7 @@ const std::vector<Mode> &modes() {
         {"circle", {intensity(), scheme(2), {"speed", 0, 10, 1, 3, {}}, {"glow", 0, 1, 1, 1, kOnOff}, backdrop(1)}, true},
         {"wave", {intensity(), {"layers", 1, 5, 1, 3, {}}, scheme(2), {"fill", 0, 1, 1, 1, kOnOff}, backdrop(0)}, true},
         {"aurora", {intensity(), {"speed", 1, 10, 1, 4, {}}, scheme(2), backdrop(0)}, true},
+        {"clock", {{"24h", 0, 1, 1, 1, kOnOff}, {"seconds", 0, 1, 1, 0, kOnOff}, backdrop(1)}, false},
     };
     return m;
 }
@@ -182,6 +184,14 @@ bool Visualizer::drawBack(App &app, const std::string &cover, const Layout &l) {
         if (!drawVideo(app, l, get(app.cfg, m, "dim"))) backdrop(app, cover, l, 1, 45);
         return false;
     }
+    if (m == "clock") {
+        int bd = get(app.cfg, m, "backdrop");
+        if (bd == 3) { if (!drawVideo(app, l, 60)) backdrop(app, cover, l, 1, 60); }
+        else if (bd == 0) gradientBg(app, l, 60);
+        else backdrop(app, cover, l, bd, 60);
+        clock(app, l);
+        return true;   // the clock takes the cover's place
+    }
     if (m == "color" || !mode(m).audio || mode(m).id != m) { gradientBg(app, l, get(app.cfg, "color", "strength")); return false; }
 
     int bd = get(app.cfg, m, "backdrop");
@@ -196,6 +206,37 @@ bool Visualizer::drawBack(App &app, const std::string &cover, const Layout &l) {
 }
 
 void Visualizer::drawFront(App &, const std::string &, const Layout &) {}
+
+// ------------------------------------------------------------------ clock
+
+void Visualizer::clock(App &app, const Layout &l) {
+    Gfx &g = app.gfx;
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    bool h24 = get(app.cfg, "clock", "24h") != 0, secs = get(app.cfg, "clock", "seconds") != 0;
+    int hour = lt.tm_hour;
+    std::string ampm;
+    if (!h24) { ampm = hour < 12 ? "AM" : "PM"; hour = hour % 12; if (!hour) hour = 12; }
+    char tbuf[16];
+    if (secs) snprintf(tbuf, sizeof(tbuf), h24 ? "%02d:%02d:%02d" : "%d:%02d:%02d", hour, lt.tm_min, lt.tm_sec);
+    else snprintf(tbuf, sizeof(tbuf), h24 ? "%02d:%02d" : "%d:%02d", hour, lt.tm_min);
+    // Date: "Sunday, 29 November 2026" in the app language.
+    std::string date = T("date.day" + std::to_string(lt.tm_wday)) + ", " + std::to_string(lt.tm_mday) + " " +
+                       T("date.month" + std::to_string(lt.tm_mon)) + " " + std::to_string(lt.tm_year + 1900);
+
+    int cx = l.artX + l.artS / 2, cy = l.artY + l.artS / 2;
+    int size = secs ? 96 : 128;
+    while (size > 40 && g.measure(tbuf, size) > l.artS + 120) size -= 8;
+    int th = g.lineHeight(size), dh = g.lineHeight(26);
+    int top = cy - (th + 6 + dh) / 2;
+    Color white = rgb(0xFFFFFF), soft = Color{255, 255, 255, 190}, shadow = Color{0, 0, 0, 90};
+    g.text(tbuf, cx + 2, top + 3, size, shadow, 0, Align::Center);
+    int w = g.text(tbuf, cx, top, size, white, 0, Align::Center);
+    if (!ampm.empty()) g.text(ampm, cx + w / 2 + 8, top + th - g.lineHeight(26) - th / 8, 26, soft);
+    g.text(date, cx + 1, top + th + 7, 26, shadow, l.artS + 160, Align::Center);
+    g.text(date, cx, top + th + 6, 26, soft, l.artS + 160, Align::Center);
+}
 
 // ------------------------------------------------------------------ music video
 

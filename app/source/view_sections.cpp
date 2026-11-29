@@ -85,8 +85,9 @@ public:
                        if (q->empty()) return ytm::Page{};
                        static const char *filters[] = {"", ytm::InnerTube::kFilterSongs, ytm::InnerTube::kFilterVideos,
                                                        ytm::InnerTube::kFilterAlbums, ytm::InnerTube::kFilterArtists,
-                                                       ytm::InnerTube::kFilterPlaylists};
-                       ytm::Page p = app.yt.search(*q, filters[chip < 6 ? chip : 0]);
+                                                       ytm::InnerTube::kFilterPlaylists, ytm::InnerTube::kFilterPodcasts,
+                                                       ytm::InnerTube::kFilterEpisodes};
+                       ytm::Page p = app.yt.search(*q, filters[chip < 8 ? chip : 0]);
                        // "All": Spotify matches too, when signed in.
                        if (chip == 0 && app.spotifyLoggedIn) {
                            ytm::Shelf sh = app.sp.searchTracks(*q, T("search.spotify"));
@@ -98,7 +99,8 @@ public:
                        }
                        return p;
                    },
-                   {T("search.all"), T("search.songs"), T("search.videos"), T("search.albums"), T("search.artists"), T("search.playlists")}),
+                   {T("search.all"), T("search.songs"), T("search.videos"), T("search.albums"), T("search.artists"), T("search.playlists"),
+                    T("search.podcasts"), T("search.episodes")}),
           m_query(std::move(query)) {
         radioOnPlay = true;
         emptyText = T("search.prompt");
@@ -126,10 +128,12 @@ public:
                    [](App &app, int chip) {
                        if (!app.loggedIn) return loginRequired();
                        static const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_videos", "FEmusic_liked_albums",
-                                                   "FEmusic_library_corpus_track_artists", "FEmusic_history"};
-                       return app.yt.browse(ids[chip < 5 ? chip : 0]);
+                                                   "FEmusic_library_corpus_track_artists", "FEmusic_history",
+                                                   "FEmusic_library_non_music_audio_list"};
+                       return app.yt.browse(ids[chip < 6 ? chip : 0]);
                    },
-                   {T("library.playlists"), T("library.songs"), T("library.albums"), T("library.artists"), T("library.history")}) {}
+                   {T("library.playlists"), T("library.songs"), T("library.albums"), T("library.artists"), T("library.history"),
+                    T("library.podcasts")}) {}
 };
 
 class OfflineView : public PageView {

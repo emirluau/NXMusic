@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <map>
 #include <utility>
 #include "ytm/ipc.h"
 #include "ytm/config.hpp"
@@ -65,6 +66,16 @@ private:
     static void preloadEntry(void *arg);
     void preloadLoop();
     void loadFavorites();
+    void loadSavedQueue();               // at start: last queue, paused at the saved position
+    void saveStateIfNeeded();            // preload thread: queue + long-track positions
+    std::map<std::string, u32> m_longPos;   // videoId -> ms for long tracks (podcasts)
+    bool m_longPosDirty = false;
+    int  m_resumeIdx = -1;               // queue index to seek to m_resumeMs on its first load
+    u32  m_resumeMs = 0;
+    u32  m_savedRev = ~0u;
+    int  m_savedPos = -2;
+    u32  m_savedState = ~0u;
+    u64  m_savedAt = 0;
     static std::string likeKey(const YtmTrack &t);
     bool playableOffline(int queueIdx);
     // Crossfade: the next song is opened ahead of time on its own thread.

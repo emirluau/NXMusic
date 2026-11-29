@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include <memory>
 #include "app.hpp"
 
 // Generic page: renders any ytm::Page (shelves as carousels, grids or track
@@ -82,3 +84,5 @@ ViewPtr makeBrowseView(const std::string &title, const std::string &browseId, co
 ViewPtr makeNowPlayingView();
 ViewPtr makeSettingsView();
 ViewPtr makeEqView();
+namespace updater { struct Release; }
+ViewPtr makeUpdateView(std::shared_ptr<updater::Release> rel, std::function<void()> install);

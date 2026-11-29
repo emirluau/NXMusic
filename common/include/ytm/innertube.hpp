@@ -88,7 +88,8 @@ public:
     std::string lyrics(const std::string &videoId, std::string *source = nullptr);
 
     // Search filter params (YouTube Music "chips").
-    static const char *kFilterSongs, *kFilterVideos, *kFilterAlbums, *kFilterArtists, *kFilterPlaylists;
+    static const char *kFilterSongs, *kFilterVideos, *kFilterAlbums, *kFilterArtists, *kFilterPlaylists,
+                      *kFilterPodcasts, *kFilterEpisodes;
 
 private:
     bool post(const std::string &endpoint, const std::string &body, std::string &out, std::string &err);

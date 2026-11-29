@@ -19,6 +19,8 @@ const char *InnerTube::kFilterVideos    = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
 const char *InnerTube::kFilterAlbums    = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
 const char *InnerTube::kFilterArtists   = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 const char *InnerTube::kFilterPlaylists = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D";
+const char *InnerTube::kFilterPodcasts  = "EgWKAQJQAWoOEBEQAxAJEBUQEBAKEAQ%3D";
+const char *InnerTube::kFilterEpisodes  = "EgWKAQJIAWoOEBEQAxAJEBUQEBAKEAQ%3D";
 
 // ------------------------------------------------------------------ helpers
 
@@ -181,6 +183,39 @@ Item parseTwoRow(const json &j) {
     return it;
 }
 
+// "1 hr 13 min", "45 min", "58 sec" (podcast episode lengths).
+uint32_t parseHumanDuration(const std::string &s) {
+    uint32_t total = 0, cur = 0;
+    bool num = false;
+    for (size_t i = 0; i < s.size(); i++) {
+        char c = s[i];
+        if (c >= '0' && c <= '9') { cur = cur * 10 + (c - '0'); num = true; continue; }
+        if (!num || c == ' ') continue;
+        if (c == 'h') total += cur * 3600;
+        else if (c == 'm') total += cur * 60;
+        else if (c == 's') total += cur;
+        cur = 0; num = false;
+    }
+    return total * 1000;
+}
+
+// Podcast episodes on a show page.
+Item parseMultiRow(const json &j) {
+    Item it;
+    it.title = text(at(j, {"title"}));
+    it.thumb = thumb(at(j, {"thumbnail"}));
+    const json &tap = at(j, {"onTap", "watchEndpoint"});
+    if (tap.is_object()) it.videoId = tap.value("videoId", "");
+    it.type = ItemType::Episode;
+    std::string dur = text(at(j, {"playbackProgress", "musicPlaybackProgressRenderer", "durationText"}));
+    it.durationMs = parseHumanDuration(dur);
+    std::string sub = text(at(j, {"subtitle"}));
+    while (!sub.empty() && (sub.back() == ' ' || (unsigned char)sub.back() == 0xA2 || (unsigned char)sub.back() == 0x80 || (unsigned char)sub.back() == 0xE2))
+        sub.pop_back();
+    it.subtitle = sub;
+    return it;
+}
+
 Item parseResponsive(const json &j) {
     Item it;
     const json &cols = at(j, {"flexColumns"});
@@ -295,6 +330,7 @@ struct Walker {
         (void)key;
         if (val.contains("musicResponsiveListItemRenderer")) s.items.push_back(parseResponsive(val["musicResponsiveListItemRenderer"]));
         else if (val.contains("musicTwoRowItemRenderer")) s.items.push_back(parseTwoRow(val["musicTwoRowItemRenderer"]));
+        else if (val.contains("musicMultiRowListItemRenderer")) s.items.push_back(parseMultiRow(val["musicMultiRowListItemRenderer"]));
         else if (val.contains("playlistPanelVideoRenderer")) s.items.push_back(parsePanelVideo(val["playlistPanelVideoRenderer"]));
         else if (val.contains("continuationItemRenderer") && page.continuation.empty())
             page.continuation = continuationToken(val);
@@ -364,6 +400,8 @@ struct Walker {
                 loose.items.push_back(parseResponsive(v));
             } else if (k == "musicTwoRowItemRenderer") {
                 loose.items.push_back(parseTwoRow(v));
+            } else if (k == "musicMultiRowListItemRenderer") {
+                loose.items.push_back(parseMultiRow(v));
             } else if (k == "playlistPanelVideoRenderer") {
                 loose.items.push_back(parsePanelVideo(v));
             } else if (k == "continuationItemRenderer") {
@@ -431,6 +469,8 @@ Page parsePage(const std::string &body) {
             if (it.thumb.empty()) it.thumb = page.thumb.empty() ? "" : resizeThumb(page.thumb, 120);
             if (it.album.empty() && it.playable() && !page.title.empty() && !page.playlistId.empty() &&
                 page.playlistId.rfind("OLAK", 0) == 0) it.album = page.title;
+            // Episodes on a podcast page: the show is the "artist".
+            if (it.type == ItemType::Episode && it.artist.empty() && !page.title.empty()) it.artist = page.title;
         }
     return page;
 }

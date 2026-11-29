@@ -746,8 +746,8 @@ void App::checkForUpdate() {
           [this, rel] {
               if (!rel->error.empty()) { toast(T("update.failed") + ": " + rel->error); return; }
               if (!rel->newer) { toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
-              menu(T("update.available") + " " + rel->tag, {
-                  {T("update.install"), [this, rel] {
+              // Show what's new (release notes), A installs.
+              push(makeUpdateView(rel, [this, rel] {
                        toast(T("update.downloading"));
                        auto err = std::make_shared<std::string>();
                        auto ok = std::make_shared<bool>(false);
@@ -762,9 +762,7 @@ void App::checkForUpdate() {
                                  ytm::logf("update installed: closing the app");
                                  m_quit = true;
                              });
-                   }},
-                  {T("dialog.cancel"), nullptr},
-              });
+                   }));
           });
 }
 
@@ -880,10 +878,29 @@ void App::playCollection(const ytm::Item &item, bool shuffle) {
 }
 
 void App::downloadCollection(const ytm::Item &item) {
+    // Works for YouTube Music albums/playlists, Spotify playlists (songs are
+    // matched to YouTube Music first) and playlists made in NXMusic.
     auto items = std::make_shared<std::vector<ytm::Item>>();
+    toast(T("toast.download_preparing"));
     async([this, item, items] {
-              ytm::Page p = yt.browse(item.browseId, item.params);
-              for (auto &s : p.shelves) for (auto &i : s.items) if (!i.videoId.empty()) items->push_back(i);
+              std::vector<ytm::Item> all;
+              if (item.browseId.rfind("lp:", 0) == 0) {
+                  ytm::LocalPlaylist pl;
+                  if (ytm::loadLocalPlaylist(item.browseId.substr(3), pl)) all = pl.items;
+              } else if (spotify::isSpotifyBrowse(item.browseId)) {
+                  ytm::Page p = sp.tracks(item.browseId.substr(strlen(spotify::kBrowsePrefix)), item.title);
+                  for (auto &s : p.shelves) for (auto &i : s.items) all.push_back(i);
+              } else {
+                  ytm::Page p = yt.browse(item.browseId, item.params);
+                  for (auto &s : p.shelves) for (auto &i : s.items) all.push_back(i);
+              }
+              bool matched = false;
+              for (auto &i : all) {
+                  if (!i.localPath.empty() && i.videoId.empty()) continue;   // already on the SD card
+                  if (i.needsMatch()) { matcher.match(yt, i); matched = true; }
+                  if (!i.videoId.empty()) items->push_back(i);
+              }
+              if (matched) matcher.flush();
           },
           [this, items] {
               int n = 0;
@@ -1008,8 +1025,7 @@ void App::itemMenu(const ytm::Item &item, const std::vector<ytm::Item> *context,
                             {T("dialog.cancel"), nullptr}});
             }});
         }
-        if ((item.type == ItemType::Album || item.type == ItemType::Playlist) && !item.browseId.empty() &&
-            !spotify::isSpotifyBrowse(item.browseId) && item.browseId.rfind("lp:", 0) != 0)
+        if ((item.type == ItemType::Album || item.type == ItemType::Playlist) && !item.browseId.empty())
             opts.push_back({T("action.download_all"), [this, item] { downloadCollection(item); }});
         if (!item.playlistId.empty() && item.type != ItemType::Radio)
             opts.push_back({T("action.radio"), [this, item] { ytm::Item r = item; r.type = ItemType::Radio; playRadio(r); }});

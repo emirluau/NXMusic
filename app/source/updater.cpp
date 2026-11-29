@@ -91,6 +91,7 @@ Release checkLatest(const std::string &repoIn, const std::string &current) {
     json j = json::parse(rs.body, nullptr, false);
     if (!j.is_object()) { r.error = "bad reply from GitHub"; return r; }
     r.tag = j.value("tag_name", "");
+    if (j.contains("body") && j["body"].is_string()) r.notes = j["body"].get<std::string>();
     r.version = r.tag;
     while (!r.version.empty() && !isdigit((unsigned char)r.version[0])) r.version.erase(0, 1);
     if (j.contains("assets") && j["assets"].is_array()) {

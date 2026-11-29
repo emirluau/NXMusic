@@ -25,6 +25,7 @@ bool Player::start() {
     m_eqCfg = m_cfg.eq;
     m_speed = m_cfg.speed;
     loadFavorites();
+    loadSavedQueue();
     m_running = true;
     if (R_FAILED(threadCreate(&m_thread, threadEntry, this, nullptr, 0x10000, 0x2B, -2))) return false;
     if (!R_SUCCEEDED(threadStart(&m_thread))) return false;
@@ -80,6 +81,7 @@ void Player::setQueue(const YtmTrack *tracks, u32 count, u32 startIndex) {
     count = std::min<u32>(count, YTM_QUEUE_MAX);
     m_queue.assign(tracks, tracks + count);
     m_queueRev++;
+    m_resumeIdx = -1;
     m_orderPos = -1;
     m_consecutiveErrors = 0;
     if (count == 0) { m_order.clear(); m_reqLoad = -1; m_state = YtmState_Stopped; return; }
@@ -116,6 +118,7 @@ void Player::clearQueue() {
     m_orderPos = -1;
     m_reqLoad = -2;           // unload
     m_queueRev++;
+    m_resumeIdx = -1;
     cancelPreload();
     if (m_activeSrc) m_activeSrc->abort();
 }
@@ -330,6 +333,7 @@ void Player::preloadLoop() {
                 std::lock_guard<std::mutex> lk(m_mtx);
                 if (!m_rateQueue.empty()) { r = m_rateQueue.front(); m_rateQueue.erase(m_rateQueue.begin()); have = true; }
             }
+            saveStateIfNeeded();
             if (have) {
                 ytm::InnerTube yt;
                 if (yt.loadCookies(ytm::kCookieFile) && yt.loggedIn())
@@ -356,6 +360,114 @@ void Player::preloadLoop() {
                 if (!ok) ytm::logf("crossfade: preload failed: %s", err.c_str());
             }
         }
+    }
+}
+
+// ------------------------------------------------------------- saved state
+
+namespace {
+constexpr const char *kQueueFile = "sdmc:/config/nxmusic/queue.bin";
+constexpr const char *kLongPosFile = "sdmc:/config/nxmusic/positions.txt";
+constexpr u32 kQueueMagic = 0x3151584E;   // "NXQ1"
+constexpr u32 kLongTrackMs = 20 * 60 * 1000;   // remember where you were in tracks this long
+struct QueueHeader { u32 magic, count; s32 orderPos; u32 posMs, shuffle, repeat; };
+}
+
+void Player::loadSavedQueue() {
+    if (FILE *f = fopen(kLongPosFile, "rb")) {
+        char line[96];
+        while (fgets(line, sizeof(line), f)) {
+            char id[32]; unsigned ms;
+            if (sscanf(line, "%31s %u", id, &ms) == 2) m_longPos[id] = ms;
+        }
+        fclose(f);
+    }
+    FILE *f = fopen(kQueueFile, "rb");
+    if (!f) return;
+    QueueHeader h{};
+    bool ok = fread(&h, sizeof(h), 1, f) == 1 && h.magic == kQueueMagic && h.count > 0 && h.count <= YTM_QUEUE_MAX;
+    std::vector<YtmTrack> q;
+    std::vector<int> order;
+    if (ok) {
+        q.resize(h.count);
+        order.resize(h.count);
+        ok = fread(q.data(), sizeof(YtmTrack), h.count, f) == h.count && fread(order.data(), sizeof(int), h.count, f) == h.count;
+    }
+    fclose(f);
+    if (!ok) return;
+    for (int o : order) if (o < 0 || o >= (int)h.count) return;
+    std::lock_guard<std::mutex> lk(m_mtx);
+    m_queue = std::move(q);
+    m_order = std::move(order);
+    m_orderPos = (h.orderPos >= 0 && h.orderPos < (int)h.count) ? h.orderPos : 0;
+    m_shuffle = h.shuffle != 0;
+    m_repeat = std::min<u32>(h.repeat, YtmRepeat_One);
+    m_queueRev++;
+    m_state = YtmState_Stopped;           // shown as paused; Play continues from here
+    m_resumeIdx = m_order[m_orderPos];
+    m_resumeMs = h.posMs;
+    m_baseMs = h.posMs;
+    m_durationMs = m_queue[m_resumeIdx].duration_ms;
+    ytm::logf("restored queue: %u songs, at %u:%02u", h.count, h.posMs / 60000, h.posMs / 1000 % 60);
+}
+
+void Player::saveStateIfNeeded() {
+    std::vector<YtmTrack> q;
+    std::vector<int> order;
+    QueueHeader h{kQueueMagic, 0, -1, 0, 0, 0};
+    std::string longOut;
+    bool saveQueue = false, saveLong = false;
+    {
+        std::lock_guard<std::mutex> lk(m_mtx);
+        u64 now = armTicksToNs(armGetSystemTick()) / 1'000'000ULL;
+        u32 st = m_state;
+        bool playing = st == YtmState_Playing;
+        u32 pos = (u32)(m_baseMs + m_playedFrames / 48);
+        if (m_resumeIdx >= 0) pos = m_resumeMs;   // not loaded yet: keep the restored position
+        // Long tracks (podcast episodes): remember the position per video.
+        int qi = (m_orderPos >= 0 && m_orderPos < (int)m_order.size()) ? m_order[m_orderPos] : -1;
+        if (qi >= 0 && m_queue[qi].id[0] && m_durationMs >= kLongTrackMs && m_resumeIdx < 0 && (playing || st == YtmState_Paused)) {
+            std::string id = m_queue[qi].id;
+            if (pos + 30000 >= m_durationMs) { if (m_longPos.erase(id)) m_longPosDirty = true; }   // finished
+            else if (pos > 5000) {
+                u32 &slot = m_longPos[id];
+                if (slot / 5000 != pos / 5000) { slot = pos; m_longPosDirty = true; }
+            }
+        }
+        bool changed = m_queueRev != m_savedRev || m_orderPos != m_savedPos || st != m_savedState;
+        if (changed || (playing && now - m_savedAt > 15000)) {
+            m_savedRev = m_queueRev; m_savedPos = m_orderPos; m_savedState = st; m_savedAt = now;
+            saveQueue = true;
+            q = m_queue;
+            order = m_order;
+            h.count = (u32)q.size();
+            h.orderPos = m_orderPos;
+            h.posMs = pos;
+            h.shuffle = m_shuffle;
+            h.repeat = m_repeat;
+        }
+        if (m_longPosDirty && (saveQueue || !playing)) {
+            m_longPosDirty = false;
+            saveLong = true;
+            while (m_longPos.size() > 200) m_longPos.erase(m_longPos.begin());
+            for (auto &[id, ms] : m_longPos) longOut += id + " " + std::to_string(ms) + "\n";
+        }
+    }
+    if (saveQueue) {
+        if (q.empty()) remove(kQueueFile);
+        else {
+            std::string tmp = std::string(kQueueFile) + ".tmp";
+            if (FILE *f = fopen(tmp.c_str(), "wb")) {
+                bool ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(q.data(), sizeof(YtmTrack), q.size(), f) == q.size() &&
+                          fwrite(order.data(), sizeof(int), order.size(), f) == order.size();
+                fclose(f);
+                if (ok) { remove(kQueueFile); rename(tmp.c_str(), kQueueFile); }
+                else remove(tmp.c_str());
+            }
+        }
+    }
+    if (saveLong) {
+        if (FILE *f = fopen(kLongPosFile, "wb")) { fwrite(longOut.data(), 1, longOut.size(), f); fclose(f); }
     }
 }
 
@@ -763,6 +875,18 @@ void Player::run() {
             m_consecutiveErrors = 0;
             dec = std::move(nd);
             if (dec->durationMs()) m_durationMs = dec->durationMs();
+            {
+                // Continue where we were: the restored queue position, or the
+                // saved spot in a long track (podcast episode).
+                int qi = m_order[loadPos];
+                u32 at = 0;
+                if (m_resumeIdx >= 0) { if (qi == m_resumeIdx) at = m_resumeMs; m_resumeIdx = -1; }
+                else if (track.id[0]) { auto it = m_longPos.find(track.id); if (it != m_longPos.end()) at = it->second; }
+                if (at > 3000 && (!m_durationMs || at + 5000 < m_durationMs)) {
+                    dec->seekMs(at);
+                    m_baseMs = at;
+                }
+            }
             rs.reset(dec->sampleRate(), dec->channels());
             resetPipeline();
             m_state = m_wantPlay ? YtmState_Playing : YtmState_Paused;

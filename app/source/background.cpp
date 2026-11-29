@@ -278,7 +278,9 @@ void Background::videoWorker(std::string path, unsigned gen) {
         fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     }
     auto freeIo = [&] { if (avio) { av_freep(&avio->buffer); avio_context_free(&avio); } };
-    if (avformat_open_input(&fmt, remote ? nullptr : path.c_str(), nullptr, nullptr) < 0) { freeIo(); fail("cannot open video"); return; }
+    // "sdmc:/..." would be read as an unknown "sdmc" protocol: force the file protocol.
+    std::string url = remote ? std::string() : "file:" + path;
+    if (avformat_open_input(&fmt, remote ? nullptr : url.c_str(), nullptr, nullptr) < 0) { freeIo(); fail("cannot open video"); return; }
     if (avformat_find_stream_info(fmt, nullptr) < 0) { avformat_close_input(&fmt); freeIo(); fail("no stream info"); return; }
     const AVCodec *codec = nullptr;
     int vs = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);

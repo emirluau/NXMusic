@@ -1240,11 +1240,19 @@ bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const 
         SDL_RenderSetViewport(m_renderer, &vp);
         return ok;
     }
-    int n = std::clamp(level, 1, 6) + 1;
+    // Levels are spread over at most 4 halvings (smallest 80x45) plus extra
+    // passes at that size; going smaller makes the upscale look blocky.
+    int lv = std::clamp(level, 1, 6);
+    int downs = std::min(lv, 3) + 1;          // m_blur[0..downs-1]: 640x360 .. 80x45
+    int extra = std::max(0, lv - 3) * 2;      // extra blur passes on the smallest texture
     int ow = 1280, oh = 720;
-    if ((int)m_blur.size() < n) m_blur.resize(n, nullptr);
-    for (int i = 0; i < n; i++) {
-        int w = std::max(4, ow >> (i + 1)), h = std::max(4, oh >> (i + 1));
+    if ((int)m_blur.size() < downs + 1) m_blur.resize(downs + 1, nullptr);
+    for (int i = 0; i <= downs; i++) {
+        int k = i < downs ? i : downs - 1;    // last slot: ping-pong copy of the smallest
+        int w = std::max(4, ow >> (k + 1)), h = std::max(4, oh >> (k + 1));
+        int tw = 0, th2 = 0;
+        if (m_blur[i]) SDL_QueryTexture(m_blur[i], nullptr, nullptr, &tw, &th2);
+        if (m_blur[i] && (tw != w || th2 != h)) { SDL_DestroyTexture(m_blur[i]); m_blur[i] = nullptr; }
         if (!m_blur[i]) {
             m_blur[i] = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
             if (!m_blur[i]) return fn(kScreenW, kScreenH);
@@ -1258,14 +1266,32 @@ bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const 
         SDL_SetRenderTarget(m_renderer, t);
         SDL_RenderSetScale(m_renderer, 1, 1);
     };
+    // Draw `src` into the current target as the average of four diagonal
+    // sub-pixel taps (a tent filter), so every step blurs instead of just scaling.
+    auto blurCopy = [&](SDL_Texture *src, SDL_Texture *dstTex, float off) {
+        int w, h;
+        SDL_QueryTexture(dstTex, nullptr, nullptr, &w, &h);
+        target(dstTex);
+        static const float ox[4] = {-1, 1, -1, 1}, oy[4] = {-1, -1, 1, 1};
+        static const uint8_t alpha[4] = {255, 128, 85, 64};   // running average of 4 copies
+        for (int k = 0; k < 4; k++) {
+            SDL_SetTextureBlendMode(src, k ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
+            SDL_SetTextureAlphaMod(src, alpha[k]);
+            SDL_FRect r{ox[k] * off, oy[k] * off, (float)w, (float)h};
+            SDL_RenderCopyF(m_renderer, src, nullptr, &r);
+        }
+        SDL_SetTextureAlphaMod(src, 255);
+    };
     target(m_blur[0]);
     SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, additive ? 0 : 255);
     SDL_RenderClear(m_renderer);
     bool ok = fn(ow >> 1, oh >> 1);
     if (ok) {
-        for (int i = 0; i < n; i++) SDL_SetTextureBlendMode(m_blur[i], SDL_BLENDMODE_NONE);
-        for (int i = 1; i < n; i++) { target(m_blur[i]); SDL_RenderCopy(m_renderer, m_blur[i - 1], nullptr, nullptr); }
-        for (int i = n - 2; i >= 0; i--) { target(m_blur[i]); SDL_RenderCopy(m_renderer, m_blur[i + 1], nullptr, nullptr); }
+        for (int i = 1; i < downs; i++) blurCopy(m_blur[i - 1], m_blur[i], 0.75f);
+        SDL_Texture *a = m_blur[downs - 1], *b = m_blur[downs];
+        for (int i = 0; i < extra; i++) { blurCopy(a, b, 1.0f); std::swap(a, b); }
+        if (a != m_blur[downs - 1]) blurCopy(a, m_blur[downs - 1], 0.5f);
+        for (int i = downs - 2; i >= 0; i--) blurCopy(m_blur[i + 1], m_blur[i], 0.75f);
     }
     SDL_SetRenderTarget(m_renderer, prevTarget);
     SDL_RenderSetScale(m_renderer, sx, sy);

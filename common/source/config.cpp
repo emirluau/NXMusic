@@ -81,6 +81,7 @@ bool Config::load(const char *path) {
     highQuality = j.value("high_quality", highQuality);
     animations  = j.value("animations", animations);
     downloadHighQuality = j.value("download_high_quality", downloadHighQuality);
+    downloadCoverSize = j.value("download_cover_size", downloadCoverSize);
     eqPreset    = j.value("eq_preset", eqPreset);
     spotifyClientId = j.value("spotify_client_id", spotifyClientId);
     autoRadio   = j.value("auto_radio", autoRadio);
@@ -135,6 +136,7 @@ bool Config::save(const char *path) const {
     j["high_quality"] = highQuality;
     j["animations"] = animations;
     j["download_high_quality"] = downloadHighQuality;
+    j["download_cover_size"] = downloadCoverSize;
     j["eq_preset"] = eqPreset;
     j["spotify_client_id"] = spotifyClientId;
     j["auto_radio"] = autoRadio;

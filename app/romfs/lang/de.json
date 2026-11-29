@@ -155,5 +155,8 @@
   "settings.pitch": "Tonhöhe (Halbtöne)",
   "settings.desc.effect": "Lo-fi, Hall, 8D, Karaoke und mehr",
   "settings.desc.effect_amount": "Wie stark der Effekt zu hören ist",
-  "settings.desc.pitch": "Höher oder tiefer, gleiches Tempo. A setzt zurück"
+  "settings.desc.pitch": "Höher oder tiefer, gleiches Tempo. A setzt zurück",
+  "setup.welcome_logo": "Willkommen bei {}",
+  "settings.cover_size": "Cover-Größe für Downloads",
+  "settings.desc.cover_size": "Größe der gespeicherten Cover (größer ist schärfer, braucht mehr Platz)"
 }

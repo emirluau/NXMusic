@@ -503,5 +503,8 @@
   "settings.pitch": "Pitch (semitones)",
   "settings.desc.effect": "Lo-fi, reverb, 8D, karaoke and more",
   "settings.desc.effect_amount": "How much of the effect you hear",
-  "settings.desc.pitch": "Higher or lower, same speed. A resets it"
+  "settings.desc.pitch": "Higher or lower, same speed. A resets it",
+  "setup.welcome_logo": "Welcome to {}",
+  "settings.cover_size": "Download cover size",
+  "settings.desc.cover_size": "Size of the cover art saved with downloads (bigger looks sharper, uses more space)"
 }

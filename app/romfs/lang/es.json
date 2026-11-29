@@ -155,5 +155,8 @@
   "settings.pitch": "Tono (semitonos)",
   "settings.desc.effect": "Lo-fi, reverberación, 8D, karaoke y más",
   "settings.desc.effect_amount": "Cuánto se oye el efecto",
-  "settings.desc.pitch": "Más agudo o grave, misma velocidad. A lo restablece"
+  "settings.desc.pitch": "Más agudo o grave, misma velocidad. A lo restablece",
+  "setup.welcome_logo": "Bienvenido a {}",
+  "settings.cover_size": "Tamaño de portada",
+  "settings.desc.cover_size": "Tamaño de la portada guardada con las descargas (más grande es más nítida, ocupa más)"
 }

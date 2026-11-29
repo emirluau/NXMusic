@@ -503,5 +503,8 @@
   "settings.pitch": "Ton (yarım ses)",
   "settings.desc.effect": "Lo-fi, yankı, 8D, karaoke ve daha fazlası",
   "settings.desc.effect_amount": "Efektin ne kadar duyulacağı",
-  "settings.desc.pitch": "Hız değişmeden ince veya kalın. A sıfırlar"
+  "settings.desc.pitch": "Hız değişmeden ince veya kalın. A sıfırlar",
+  "setup.welcome_logo": "{}'e hoş geldin",
+  "settings.cover_size": "İndirme kapak boyutu",
+  "settings.desc.cover_size": "İndirmelerle kaydedilen kapak boyutu (büyük olan daha net, daha çok yer kaplar)"
 }

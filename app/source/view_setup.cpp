@@ -91,7 +91,8 @@ public:
 
 
         g.rect(0, 0, kScreenW, kScreenH, th.bg);
-        g.gradient(0, 0, kScreenW, 360, th.accent.withAlpha(th.light ? 50 : 40), th.bg.withAlpha(0));
+        // Accent glow only on the "Make it yours" page, where colours are picked.
+        if (m_steps[m_idx] == StAppearance) g.gradient(0, 0, kScreenW, 360, th.accent.withAlpha(th.light ? 50 : 40), th.bg.withAlpha(0));
 
         // Page transition: draw the page into a texture and slide/fade it in.
         SDL_Renderer *r = g.renderer();
@@ -206,10 +207,18 @@ private:
     void drawWelcome(App &app) {
         Gfx &g = app.gfx;
         const Theme &th = app.th;
-        g.asset("hello.png", kScreenW / 2 - 60, kPY + 60, 120, 120, th.accent);
-        int wh = 70, ww = 890 * wh / 309;
-        g.asset("wordmark.png", (kScreenW - ww) / 2, kPY + 205, ww, wh, th.text);
-        g.text(T("setup.welcome"), kScreenW / 2, kPY + 300, 30, th.text, kPW - 80, Align::Center);
+        g.asset("hello.png", kScreenW / 2 - 60, kPY + 70, 120, 120, Color{255, 255, 255, 255});
+        // "Welcome to {}" with the NXMusic wordmark in place of {}.
+        std::string w = T("setup.welcome_logo");
+        size_t ph = w.find("{}");
+        std::string a = ph == std::string::npos ? w + " " : w.substr(0, ph), b = ph == std::string::npos ? "" : w.substr(ph + 2);
+        int size = 34, lh = 44, lw = 890 * lh / 309, ty = kPY + 240;
+        int aw = a.empty() ? 0 : g.measure(a, size), bw = b.empty() ? 0 : g.measure(b, size);
+        int x = kScreenW / 2 - (aw + lw + bw + (a.empty() ? 0 : 12)) / 2;
+        if (!a.empty()) { g.text(a, x, ty, size, th.text); x += aw + 12; }
+        g.asset("wordmark.png", x, ty + (g.lineHeight(size) - lh) / 2, lw, lh, th.text);
+        x += lw;
+        if (!b.empty()) g.text(b, x, ty, size, th.text);
         g.text(T("setup.welcome_sub"), kScreenW / 2, kPY + 346, 18, th.textDim, kPW - 160, Align::Center);
         options(app, kScreenW / 2 - 170, kPY + 410, 340, {{Gfx::Icon::ChevronRight, T("setup.start")}});
     }

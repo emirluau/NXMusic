@@ -47,6 +47,7 @@ struct Config {
     bool        smartShuffle = true;   // shuffle without the same artist twice in a row      // 0 = off, 1..12 s overlap between songs
     bool        highQuality = true;    // opus ~160k vs ~64k
     bool        downloadHighQuality = true;   // quality of offline downloads
+    int         downloadCoverSize = 544;      // cover art size saved with downloads (px)
     YtmEqConfig eq{};
     std::string eqPreset = "flat";
     // Spotify (playlists only; songs are played from YouTube Music)

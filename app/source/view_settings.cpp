@@ -151,11 +151,11 @@ public:
                     m_rebuild = true;
                 });
             if (m_effect != "off") {
-                choice("    " + T("settings.effect_amount"), D("effect_amount"), [](App &app) { return std::to_string(app.cfg.effectAmount) + "%"; },
+                choice(T("settings.effect_amount"), D("effect_amount"), [](App &app) { return std::to_string(app.cfg.effectAmount) + "%"; },
                     [](App &app, int d) { app.cfg.effectAmount = std::clamp(app.cfg.effectAmount + d * 10, 10, 100); app.saveConfig(); }, [](App &) {});
             }
             if (m_effect == "pitch") {
-                choice("    " + T("settings.pitch"), D("pitch"),
+                choice(T("settings.pitch"), D("pitch"),
                     [](App &app) { char b[16]; snprintf(b, sizeof(b), "%+d", app.cfg.pitchSemitones); return std::string(b); },
                     [](App &app, int d) { app.cfg.pitchSemitones = std::clamp(app.cfg.pitchSemitones + d, -12, 12); app.saveConfig(); },
                     [](App &app) { app.cfg.pitchSemitones = 0; app.saveConfig(); });
@@ -239,6 +239,15 @@ public:
             choice(T("settings.download_quality"), D("download_quality"),
                 [](App &app) { return app.cfg.downloadHighQuality ? T("settings.quality_high") : T("settings.quality_low"); },
                 [](App &app, int) { app.cfg.downloadHighQuality = !app.cfg.downloadHighQuality; app.saveConfig(); });
+            choice(T("settings.cover_size"), D("cover_size"),
+                [](App &app) { return std::to_string(app.cfg.downloadCoverSize) + " \xC3\x97 " + std::to_string(app.cfg.downloadCoverSize); },
+                [](App &app, int d) {
+                    static const int sizes[] = {120, 300, 544, 800, 1200};
+                    int i = 2;
+                    for (int k = 0; k < 5; k++) if (sizes[k] <= app.cfg.downloadCoverSize) i = k;
+                    app.cfg.downloadCoverSize = sizes[std::clamp(i + d, 0, 4)];
+                    app.saveConfig();
+                }, [](App &) {});
             action(T("m3u.import"), D("m3u_import"), none, [](App &app) { app.importM3uMenu(); });
             action(T("settings.clear_downloads"), D("clear_downloads"), none, [](App &app) { app.dl.clearFinished(); app.toast(T("toast.done")); });
             action(T("settings.clear_images"), D("clear_images"), none, [](App &app) { app.gfx.clearImageCache(); app.toast(T("toast.done")); });

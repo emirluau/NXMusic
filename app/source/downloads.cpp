@@ -117,6 +117,20 @@ void DownloadManager::loop() {
     }
 }
 
+// Cover URL at about `px` pixels: YouTube Music art (=wN-hN) or video thumbnails (i.ytimg.com).
+static std::string sizedThumb(const std::string &url, int px) {
+    auto p = url.rfind("=w");
+    if (p != std::string::npos && url.find("googleusercontent") != std::string::npos)
+        return url.substr(0, p) + "=w" + std::to_string(px) + "-h" + std::to_string(px) + "-l90-rj";
+    auto vi = url.find("/vi/");
+    if (vi != std::string::npos) {
+        auto slash = url.find('/', vi + 4);
+        const char *name = px <= 120 ? "default" : px <= 320 ? "mqdefault" : px <= 480 ? "hqdefault" : "sddefault";
+        if (slash != std::string::npos) return url.substr(0, slash) + "/" + name + ".jpg";
+    }
+    return url;
+}
+
 bool DownloadManager::runJob(DownloadJob &job, const ytm::Config &cfg) {
     ytm::ensureDirs();
     const std::string &id = job.item.videoId;
@@ -182,8 +196,9 @@ bool DownloadManager::runJob(DownloadJob &job, const ytm::Config &cfg) {
     std::string thumbUrl = job.item.thumb;
     if (!thumbUrl.empty()) {
         ytm::http::Request req;
-        req.url = thumbUrl;
+        req.url = sizedThumb(thumbUrl, cfg.downloadCoverSize);
         auto r = ytm::http::perform(req);
+        if ((!r.ok() || r.body.empty()) && req.url != thumbUrl) { req.url = thumbUrl; r = ytm::http::perform(req); }   // size not available
         if (r.ok() && !r.body.empty()) {
             std::string jp = base(id) + ".jpg";
             if (FILE *tf = fopen(jp.c_str(), "wb")) { fwrite(r.body.data(), 1, r.body.size(), tf); fclose(tf); meta["thumb"] = jp; }

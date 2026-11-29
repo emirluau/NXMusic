@@ -324,8 +324,9 @@ ytm::Page Client::library() {
         if (!api(next, body, err)) { page.error = err; break; }
         json j = json::parse(body, nullptr, false);
         if (!j.is_object()) { page.error = "Spotify: invalid JSON"; break; }
+        if (!j["items"].is_array()) { page.error = "Spotify: no playlists in response"; ytm::logf("Spotify playlists: %.300s", body.c_str()); break; }
         for (auto &p : j["items"]) {
-            if (!p.is_object()) continue;
+            if (!p.is_object() || jv(p, "id", std::string()).empty()) continue;
             ytm::Item it;
             it.type = ytm::ItemType::Playlist;
             it.title = jv(p, "name", "");

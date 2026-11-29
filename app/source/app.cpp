@@ -458,9 +458,10 @@ void App::reloadLibrary() {
     if ((chip < 3 && !loggedIn) || (chip == 3 && !spotifyLoggedIn) || chip == 4) { m_libLoading = false; return; }
     m_libLoading = true;
     auto items = std::make_shared<std::vector<ytm::Item>>();
-    async([this, chip, items] {
+    auto err = std::make_shared<std::string>();
+    async([this, chip, items, err] {
               ytm::Page p;
-              if (chip == 3) p = sp.library();
+              if (chip == 3) { p = sp.library(); *err = p.error; }
               else {
                   static const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_albums", "FEmusic_library_corpus_track_artists"};
                   p = yt.browse(ids[chip]);
@@ -471,10 +472,11 @@ void App::reloadLibrary() {
               for (auto &i : *items)
                   if (i.browseId == std::string(spotify::kBrowsePrefix) + spotify::kLikedId) i.title = T("spotify.liked");
           },
-          [this, gen, items] {
+          [this, gen, items, err] {
               if (gen != m_libGen) return;
               m_libLoading = false;
               m_libItems = std::move(*items);
+              if (!err->empty()) toast(*err);   // e.g. Spotify HTTP 403: playlists could not be read
           });
 }
 

@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	nxmusic-overlay
 APP_TITLE	:=	NXMusic
 APP_AUTHOR	:=	emirluau, emoc4n
-APP_VERSION := 0.7.3
+APP_VERSION := 0.7.4
 NO_ICON		:=	1
 BUILD		:=	build
 SOURCES		:=	source ../common/client

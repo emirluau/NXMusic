@@ -161,7 +161,7 @@
   "settings.desc.cover_size": "Größe der gespeicherten Cover (größer ist schärfer, braucht mehr Platz)",
   "accent.cover": "Vom Cover",
   "settings.parental": "Jugendschutz",
-  "settings.desc.parental": "Als explizit markierte Songs in Listen, Suche und Radio ausblenden.",
+  "settings.desc.parental": "Als explizit markierte Songs, Videos und Podcasts in Listen, Suche und Radio ausblenden.",
   "settings.parental_pin": "Jugendschutz-PIN",
   "settings.desc.parental_pin": "PIN zum Ausschalten des Jugendschutzes verlangen. Leer lassen zum Entfernen.",
   "settings.parental_pin_enter": "Jugendschutz-PIN eingeben",

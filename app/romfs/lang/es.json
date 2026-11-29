@@ -161,7 +161,7 @@
   "settings.desc.cover_size": "Tamaño de la portada guardada con las descargas (más grande es más nítida, ocupa más)",
   "accent.cover": "Desde la portada",
   "settings.parental": "Control parental",
-  "settings.desc.parental": "Oculta las canciones marcadas como explícitas en listas, búsqueda y radio.",
+  "settings.desc.parental": "Oculta las canciones marcadas como explícitas, los vídeos y los podcasts en listas, búsqueda y radio.",
   "settings.parental_pin": "PIN parental",
   "settings.desc.parental_pin": "Pide un PIN para desactivar el control parental. Déjalo vacío para quitarlo.",
   "settings.parental_pin_enter": "Introduce el PIN parental",

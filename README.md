@@ -34,7 +34,7 @@ The app and the overlay are remotes: they send commands to the service over IPC.
 - Sound effects: lo-fi, reverb, delay, pitch, chorus, deep voice, chipmunk, robot, auto-tune, 8D audio, vaporwave, telephone, underwater and karaoke (vocal remover), with adjustable strength.
 - Edit the queue: play a song next, move it up or down, or remove it.
 - Sleep timer, and the music pauses when headphones are unplugged.
-- Parental mode hides songs marked explicit, with an optional PIN to turn it off.
+- Parental mode hides songs marked explicit, videos and podcasts, with an optional PIN to turn it off.
 
 **Library**
 - Your YouTube Music playlists, albums and artists.

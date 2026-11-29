@@ -509,7 +509,7 @@
   "settings.desc.cover_size": "Size of the cover art saved with downloads (bigger looks sharper, uses more space)",
   "accent.cover": "From cover",
   "settings.parental": "Parental mode",
-  "settings.desc.parental": "Hide songs marked explicit in lists, search and radio.",
+  "settings.desc.parental": "Hide songs marked explicit, videos and podcasts in lists, search and radio.",
   "settings.parental_pin": "Parental PIN",
   "settings.desc.parental_pin": "Require a PIN to turn parental mode off. Leave empty to remove it.",
   "settings.parental_pin_enter": "Enter the parental PIN",

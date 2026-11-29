@@ -80,11 +80,14 @@ void PageView::selectChip(App &app, int idx) {
     load(app);
 }
 
-// Parental mode: drop songs marked explicit.
+// Parental mode: drop songs marked explicit, videos and podcasts.
 static void filterExplicit(const App &app, ytm::Page &p) {
     if (!app.cfg.hideExplicit) return;
-    for (auto &sh : p.shelves)
-        sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(), [](const ytm::Item &i) { return i.explicit_; }), sh.items.end());
+    auto hidden = [](const ytm::Item &i) {
+        return i.explicit_ || i.type == ytm::ItemType::Video || i.type == ytm::ItemType::Podcast || i.type == ytm::ItemType::Episode;
+    };
+    for (auto &sh : p.shelves) sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(), hidden), sh.items.end());
+    p.shelves.erase(std::remove_if(p.shelves.begin(), p.shelves.end(), [](const ytm::Shelf &s) { return s.items.empty(); }), p.shelves.end());
 }
 
 void PageView::load(App &app) {

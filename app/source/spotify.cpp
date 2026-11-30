@@ -274,6 +274,7 @@ bool Client::ensureToken(std::string &err) {
 }
 
 bool Client::api(const std::string &pathOrUrl, std::string &body, std::string &err) {
+    if (time(nullptr) < m_cooldown) { err = "Spotify: HTTP 429 Too many requests, try again in a minute"; return false; }
     for (int attempt = 0; attempt < 2; attempt++) {
         if (!ensureToken(err)) return false;
         ytm::http::Request req;
@@ -287,6 +288,7 @@ bool Client::api(const std::string &pathOrUrl, std::string &body, std::string &e
             if (j.is_object() && j.contains("error") && j["error"].is_object())
                 err += " " + jv(j["error"], "message", std::string());
             else if (!r.error.empty()) err += " " + r.error;
+            if (r.status == 429) { m_cooldown = time(nullptr) + 60; err += ", try again in a minute"; }
             if (r.status == 403) err += " (is your account added under User Management in the Spotify dashboard?)";
             body = r.body;
             ytm::logf("%s", err.c_str());
@@ -324,8 +326,9 @@ ytm::Page Client::library() {
         if (!api(next, body, err)) { page.error = err; break; }
         json j = json::parse(body, nullptr, false);
         if (!j.is_object()) { page.error = "Spotify: invalid JSON"; break; }
+        if (!j["items"].is_array()) { page.error = "Spotify: no playlists in response"; ytm::logf("Spotify playlists: %.300s", body.c_str()); break; }
         for (auto &p : j["items"]) {
-            if (!p.is_object()) continue;
+            if (!p.is_object() || jv(p, "id", std::string()).empty()) continue;
             ytm::Item it;
             it.type = ytm::ItemType::Playlist;
             it.title = jv(p, "name", "");

@@ -237,11 +237,13 @@ SDL_Texture *Gfx::renderText(const std::string &s, int size, int &outW, int &out
     for (size_t i = 0; i < s.size();) {
         size_t start = i;
         uint32_t cp = utf8Next(s, i);
-        int fi = 0;
+        int fi = -1;
         for (int k = 0; k < (int)m_fontData.size(); k++) {
             TTF_Font *f = font(size, k);
             if (f && TTF_GlyphIsProvided32(f, cp)) { fi = k; break; }
         }
+        // No font has it (emoji, rare symbols): leave it out instead of drawing a box.
+        if (fi < 0) { if (cp < 0x80) fi = 0; else continue; }
         if (runs.empty() || runs.back().font != fi) runs.push_back({fi, ""});
         runs.back().text.append(s, start, i - start);
     }
@@ -428,6 +430,12 @@ bool Gfx::image(const std::string &src, int x, int y, int w, int h, Color placeh
 
 bool Gfx::imageRound(const std::string &src, int cx, int cy, int r, Color placeholder) {
     auto it = m_images.find(src);
+    // A failed load is retried every ~10 s (e.g. the network was not up yet).
+    if (it != m_images.end() && it->second.state == 2) {
+        if (!it->second.used) it->second.used = m_frame;
+        else if (m_frame - it->second.used > 600) { m_images.erase(it); it = m_images.end(); }
+    }
+    if (it != m_images.end() && it->second.state == 0) it->second.used = m_frame;
     if (src.empty() || it == m_images.end() || it->second.state != 1) {
         if (!src.empty() && it == m_images.end()) image(src, -10000, -10000, 1, 1, placeholder);   // queue it
         circle(cx, cy, r, placeholder);
@@ -474,7 +482,7 @@ void Gfx::icon(Icon i, int x, int y, int s, Color c) {
         "heart", "plus", "list-music", "heart-fill", "mic-vocal", "volume-2", "volume-x", "maximize-2", "minimize-2",
         "chevron-left", "chevron-right", "user", "check", "globe", "palette", "qr-code", "cookie", "upload",
         "smartphone", "x", "ellipsis", "radio", "sun", "moon", "trash-2", "refresh-cw", "languages", "circle-user",
-        "hard-drive", "list-plus", "list-ordered", "log-out", "sliders-horizontal", "play", "pencil",
+        "hard-drive", "list-plus", "list-ordered", "log-out", "sliders-horizontal", "play", "pencil", "circle-alert",
     };
     size_t idx = (size_t)i;
     if (idx >= sizeof(names) / sizeof(names[0])) return;

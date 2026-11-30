@@ -7,6 +7,7 @@
 #include <string>
 #include <map>
 #include <mutex>
+#include <atomic>
 #include <cstdint>
 #include "ytm/innertube.hpp"
 
@@ -62,6 +63,7 @@ private:
 
     std::string m_clientId, m_access, m_refresh, m_user;
     int64_t     m_expires = 0;   // unix time
+    std::atomic<int64_t> m_cooldown{0};   // after HTTP 429: no requests until this unix time
 };
 
 // Finds the YouTube Music song for a Spotify track (title + artist search,

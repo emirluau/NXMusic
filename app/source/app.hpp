@@ -96,7 +96,8 @@ public:
     virtual int  chipIndex() { return 0; }
     virtual void selectChip(App &, int) {}
     virtual std::vector<std::pair<std::string, std::string>> hints() { return {}; }   // extra footer hints
-    virtual bool fullscreen() { return false; }    // hides sidebar + top bar (player bar stays)
+    virtual bool fullscreen() { return false; }
+    virtual bool coversBackground() { return false; }   // draws its own opaque backdrop: skip the wallpaper    // hides sidebar + top bar (player bar stays)
     virtual bool modal() { return false; }         // hides everything (setup wizard)
     virtual bool showHeader() { return true; }
     // Touch drag / fling over the view: (x, y) where it started. True if it scrolled something.
@@ -230,6 +231,9 @@ private:
     void sidebarActivate();
     void draw();
     void updateCoverAccent();
+    void retryAccountInfo();
+    uint64_t m_accountTry = 0;
+    bool m_accountRetrying = false;
     void drawSidebar();
     void drawTopBar();
     void drawHeader(View &v);
@@ -253,7 +257,8 @@ private:
     std::vector<ytm::Item> m_libItems;
     std::vector<ytm::LocalPlaylist> m_localPls;
     std::unordered_map<std::string, std::string> m_plCovers;
-    std::mutex m_plCoverMtx;   // playlist id -> cover / collage
+    std::mutex m_plCoverMtx;
+    int m_chipShift = 0;   // horizontal scroll of the header chip row   // playlist id -> cover / collage
     bool m_libLoading = false;
     unsigned m_libGen = 0;
     float m_libScroll = 0;

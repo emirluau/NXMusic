@@ -458,9 +458,10 @@ void App::reloadLibrary() {
     if ((chip < 3 && !loggedIn) || (chip == 3 && !spotifyLoggedIn) || chip == 4) { m_libLoading = false; return; }
     m_libLoading = true;
     auto items = std::make_shared<std::vector<ytm::Item>>();
-    async([this, chip, items] {
+    auto err = std::make_shared<std::string>();
+    async([this, chip, items, err] {
               ytm::Page p;
-              if (chip == 3) p = sp.library();
+              if (chip == 3) { p = sp.library(); *err = p.error; }
               else {
                   static const char *ids[] = {"FEmusic_liked_playlists", "FEmusic_liked_albums", "FEmusic_library_corpus_track_artists"};
                   p = yt.browse(ids[chip]);
@@ -471,10 +472,11 @@ void App::reloadLibrary() {
               for (auto &i : *items)
                   if (i.browseId == std::string(spotify::kBrowsePrefix) + spotify::kLikedId) i.title = T("spotify.liked");
           },
-          [this, gen, items] {
+          [this, gen, items, err] {
               if (gen != m_libGen) return;
               m_libLoading = false;
               m_libItems = std::move(*items);
+              if (!err->empty()) toast(*err);   // e.g. Spotify HTTP 403: playlists could not be read
           });
 }
 
@@ -689,7 +691,15 @@ void App::exportOverlayLibrary() {
             }
         }
         for (auto &pl : local) out += "L\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(pl.name) + "\n";
-        if (spot) {
+        // Spotify playlists are copied at most every 6 hours: each one costs
+        // several API calls and Spotify answers bursts with HTTP 429.
+        static std::mutex spMtx;
+        static std::string spLines;
+        static int64_t spAt = 0;
+        bool spFresh;
+        { std::lock_guard<std::mutex> lk(spMtx); spFresh = !spLines.empty() && time(nullptr) - spAt < 6 * 3600; if (spFresh) out += spLines; }
+        if (spot && !spFresh) {
+            std::string lines;
             ytm::Page lib = sp.library();
             int n = 0;
             for (auto &s : lib.shelves)
@@ -704,9 +714,11 @@ void App::exportOverlayLibrary() {
                     pl.name = i.title;
                     for (auto &ts : tp.shelves) for (auto &ti : ts.items) if (ti.playable()) { matcher.cached(ti); pl.items.push_back(ti); }
                     if (pl.items.empty() || !ytm::saveLocalPlaylist(pl)) continue;
-                    out += "S\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(i.title) + "\n";
+                    lines += "S\t" + std::string(ytm::kLocalPlaylistPrefix) + pl.id + "\t" + clean(i.title) + "\n";
                     n++;
                 }
+            out += lines;
+            if (lib.error.empty()) { std::lock_guard<std::mutex> lk(spMtx); spLines = lines; spAt = time(nullptr); }
         }
         std::string tmp = std::string(ytm::kOverlayLibFile) + ".tmp";
         if (FILE *f = fopen(tmp.c_str(), "wb")) {
@@ -838,7 +850,8 @@ void App::checkForUpdate(bool automatic) {
     if (!automatic) toast(T("update.checking"));
     auto rel = std::make_shared<updater::Release>();
     std::string repo = cfg.updateRepo;
-    async([rel, repo] { *rel = updater::checkLatest(repo, APP_VERSION_STR); },
+    bool nightly = cfg.updateChannel == "nightly";
+    async([rel, repo, nightly] { *rel = updater::checkLatest(repo, APP_VERSION_STR, nightly); },
           [this, rel, automatic] {
               if (!rel->error.empty()) { if (!automatic) toast(T("update.failed") + ": " + rel->error); return; }
               if (!rel->newer) { if (!automatic) toast(T("update.latest") + " (v" APP_VERSION_STR ")"); return; }
@@ -1284,8 +1297,9 @@ bool App::drawBlurred(int level, const std::function<bool(int, int)> &fn, const 
         SDL_SetTextureColorMod(src, 64, 64, 64);
         SDL_SetTextureAlphaMod(src, 64);
         for (int k = 0; k < 4; k++) {
-            // Edge taps are clamped so the borders get full weight too.
-            SDL_FRect r{ox[k] * off, oy[k] * off, (float)w, (float)h};
+            // Each tap is stretched by `off` on every side, so after the shift it
+            // still covers the whole target (no dark, under-weighted borders).
+            SDL_FRect r{ox[k] * off - off, oy[k] * off - off, w + 2 * off, h + 2 * off};
             SDL_RenderCopyF(m_renderer, src, nullptr, &r);
         }
         SDL_SetTextureColorMod(src, 255, 255, 255);
@@ -1321,6 +1335,23 @@ void App::drawSpinner(int cx, int cy, int r) {
     }
 }
 
+// Signed in but the account name / picture request failed (network not up
+// yet, a hiccup): ask again every 20 s until it works.
+void App::retryAccountInfo() {
+    if (!loggedIn || !accountPhoto.empty() || m_accountRetrying || nowMs() - m_accountTry < 20000) return;
+    m_accountTry = nowMs();
+    m_accountRetrying = true;
+    auto name = std::make_shared<std::string>();
+    auto photo = std::make_shared<std::string>();
+    async([this, name, photo] { *name = yt.accountName(photo.get()); },
+          [this, name, photo] {
+              m_accountRetrying = false;
+              if (!name->empty()) account = *name;
+              if (!photo->empty()) accountPhoto = *photo;
+              ytm::logf("account info retry: %s", photo->empty() ? "no picture" : "ok");
+          });
+}
+
 // accent == "cover": follow the most vivid colour of the playing song's cover.
 void App::updateCoverAccent() {
     if (cfg.accent != "cover") return;
@@ -1349,10 +1380,15 @@ void App::draw() {
         setLayout((int)std::lround(1280 / sc), (int)std::lround(720 / sc));
     }
     updateCoverAccent();
+    retryAccountInfo();
     SDL_SetRenderDrawColor(m_renderer, th.bg.r, th.bg.g, th.bg.b, 255);
     SDL_RenderClear(m_renderer);
     // Custom wallpaper: panels become see-through so it shows between them.
-    bool wall = drawBlurred(cfg.backgroundBlur, [this](int w, int h) { return bg.draw(m_renderer, w, h); });
+    // A full-screen player paints its own backdrop over everything: skip the
+    // wallpaper (and its blur) there, which also lets a video wallpaper pause.
+    ViewPtr tv0 = top();
+    bool hidden = tv0 && tv0->coversBackground() && !m_transStart;
+    bool wall = !hidden && drawBlurred(cfg.backgroundBlur, [this](int w, int h) { return bg.draw(m_renderer, w, h); });
     if (wall) gfx.rect(0, 0, kScreenW, kScreenH, Color{0, 0, 0, (uint8_t)(cfg.backgroundDim * 255 / 100)});
     Color panelSolid = th.panel;
     if (wall) th.panel = th.panel.withAlpha(th.light ? 215 : 190);
@@ -1581,8 +1617,9 @@ void App::drawTopBar() {
     // right side: account, settings, now playing, status
     int ax = kMainX + kMainW - 52;
     gfx.circle(ax + 18, y + 20, 18, th.surface);
-    if (!accountPhoto.empty()) gfx.image(accountPhoto, ax + 2, y + 4, 32, 32, th.surface);
-    else gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
+    // Until the picture has loaded (or if it fails), show the account icon.
+    if (accountPhoto.empty() || !gfx.imageRound(accountPhoto, ax + 18, y + 20, 16, th.surface))
+        gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
     item(ax, y + 2, 36, 36, TopAccount);
     int gx = ax - 48;
     gfx.icon(Gfx::Icon::Settings, gx + 6, y + 8, 24, m_section == SecSettings ? th.accent : th.textDim);
@@ -1604,16 +1641,40 @@ void App::drawHeader(View &v) {
     if (!st.empty() && st != T("status.loaded")) gfx.text(st, kContentX + kContentW, y + 13, 15, th.textFaint, 240, Align::Right);
     auto chips = v.chips();
     int x = kContentX, cy = y + 52;
+    // Long labels (some languages) may not fit: scroll the row so the
+    // selected chip is always visible, and clip the rest.
+    {
+        int sx = kContentX, selR = 0, selL = 0;
+        for (int i = 0; i < (int)chips.size(); i++) {
+            int w = gfx.measure(chips[i], 17) + 34;
+            if (i == v.chipIndex()) { selL = sx; selR = sx + w; }
+            sx += w + 10;
+        }
+        int right = kContentX + kContentW;
+        if (sx - 10 > right) {
+            int target = std::max(0, std::min(selR - right + 40, sx - 10 - right));
+            if (selL - target < kContentX) target = selL - kContentX;
+            m_chipShift += (target - m_chipShift) / 3;
+            if (std::abs(target - m_chipShift) < 3) m_chipShift = target;
+        } else {
+            m_chipShift = 0;
+        }
+        x -= m_chipShift;
+    }
+    float s = gfx.scale();
+    SDL_Rect chipClip{(int)((kContentX - 8) * s), (int)((cy - 8) * s), (int)((kContentW + 16) * s), (int)(52 * s)};
+    gfx.clip(&chipClip);
     for (int i = 0; i < (int)chips.size(); i++) {
         int w = gfx.measure(chips[i], 17) + 34;
-        if (x + w > kContentX + kContentW) break;
         bool sel = i == v.chipIndex();
         gfx.rrect(x, cy, w, 36, 18, sel ? th.text : th.chip);
         gfx.text(chips[i], x + w / 2, cy + 7, 17, sel ? th.panel : th.chipText, 0, Align::Center);
         int idx = i;
-        hit(x, cy, w, 36, [this, idx] { if (auto t = top()) t->selectChip(*this, idx); });
+        if (x + w > kContentX && x < kContentX + kContentW)
+            hit(std::max(x, kContentX), cy, std::min(w, kContentX + kContentW - x), 36, [this, idx] { if (auto t = top()) t->selectChip(*this, idx); });
         x += w + 10;
     }
+    gfx.clip(nullptr);
 }
 
 void App::drawPlayerBar() {

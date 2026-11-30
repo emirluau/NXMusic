@@ -21,6 +21,7 @@ struct Config {
     std::string language = "en";       // en (default), tr, de, es, or "auto" = console language
     std::string theme    = "dark";     // dark, light, oled
     std::string accent   = "red";      // red (default), green, blue, purple, orange, pink, cyan
+    std::string themePreset;           // name of the last applied theme preset
     std::string background;            // file name in kBackgroundDir, empty = none
     int         backgroundDim = 50;    // 0..90 %, darkening over the background
     int         backgroundBlur = 0;    // 0 (off) .. 5
@@ -58,6 +59,7 @@ struct Config {
     bool        autoRadio = true;      // continue with radio when queue ends
     bool        setupDone = false;     // first-run wizard finished
     bool        autoUpdateCheck = true;   // look for a new release when the app starts
+    std::string updateChannel = "stable";   // "stable" or "nightly" (pre-releases too)
     std::string updateRepo = "emirluau/NXMusic";   // GitHub "owner/repo" checked for updates
 
     bool load(const char *path = kConfigFile);

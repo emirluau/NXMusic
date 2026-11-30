@@ -2,6 +2,7 @@
 #include "views.hpp"
 #include "ytm/eq_presets.hpp"
 #include "visualizer.hpp"
+#include "theme_presets.hpp"
 #include "ytm/effects.hpp"
 #include <algorithm>
 #include <cmath>
@@ -93,6 +94,67 @@ public:
                     app.cfg.language = codes[cycleIndex(codes, app.cfg.language, d)];
                     app.saveConfig();
                     app.applyAppearance();
+                });
+            // Theme presets: ← → applies the next saved look; broken ones are skipped.
+            choice(T("settings.preset"), D("preset"),
+                [](App &app) {
+                    for (auto &p : presets::load()) {
+                        auto c = presets::fromConfig(p.name, app.cfg);
+                        if (p.name == app.cfg.themePreset && c.theme == p.theme && c.accent == p.accent && c.background == p.background &&
+                            c.dim == p.dim && c.blur == p.blur)
+                            return p.name;
+                    }
+                    return presets::load().empty() ? T("preset.none") : T("preset.custom");
+                },
+                [](App &app, int d) {
+                    auto list = presets::load();
+                    if (list.empty()) { app.toast(T("preset.none_saved")); return; }
+                    int n = (int)list.size(), idx = -1;
+                    for (int i = 0; i < n; i++) if (list[i].name == app.cfg.themePreset) idx = i;
+                    if (idx < 0 && d < 0) idx = 0;
+                    std::string skipped;
+                    for (int k = 1; k <= n; k++) {
+                        const auto &p = list[((idx + d * k) % n + n) % n];
+                        std::string why = presets::problem(p);
+                        if (!why.empty()) {
+                            if (skipped.empty()) skipped = i18n::trf("preset.skipped", p.name) + " " + why;
+                            if (n == 1) { app.toast(skipped); return; }
+                            continue;
+                        }
+                        presets::apply(p, app.cfg);
+                        app.saveConfig();
+                        app.applyAppearance();
+                        app.applyBackground();
+                        app.toast(skipped.empty() ? i18n::trf("preset.applied", p.name) : skipped);
+                        return;
+                    }
+                    app.toast(skipped);
+                },
+                [](App &app) {   // A: save the current look or delete a preset
+                    std::vector<MenuOption> o;
+                    o.push_back({T("preset.save"), [&app] {
+                        std::string name = app.keyboard(T("preset.name"), app.cfg.themePreset);
+                        if (name.empty()) return;
+                        auto list = presets::load();
+                        auto p = presets::fromConfig(name, app.cfg);
+                        bool replaced = false;
+                        for (auto &x : list) if (x.name == name) { x = p; replaced = true; }
+                        if (!replaced) list.push_back(p);
+                        app.cfg.themePreset = name;
+                        app.saveConfig();
+                        app.toast(presets::save(list) ? i18n::trf("preset.saved", name) : T("toast.failed"));
+                    }});
+                    for (auto &p : presets::load()) {
+                        std::string name = p.name;
+                        o.push_back({i18n::trf("preset.delete", name), [&app, name] {
+                            auto list = presets::load();
+                            list.erase(std::remove_if(list.begin(), list.end(), [&](const presets::Preset &x) { return x.name == name; }), list.end());
+                            if (app.cfg.themePreset == name) { app.cfg.themePreset.clear(); app.saveConfig(); }
+                            app.toast(presets::save(list) ? i18n::trf("preset.deleted", name) : T("toast.failed"));
+                        }});
+                    }
+                    o.push_back({T("dialog.cancel"), nullptr});
+                    app.menu(T("settings.preset"), o);
                 });
             choice(T("settings.theme"), D("theme"), [](App &app) { return T("theme." + app.cfg.theme); },
                 [](App &app, int d) { app.cfg.theme = themeIds()[cycleIndex(themeIds(), app.cfg.theme, d)]; app.saveConfig(); app.applyAppearance(); });
@@ -291,7 +353,7 @@ public:
                 [](App &app) {
                     if (app.cfg.spotifyClientId.empty()) return T("spotify.no_client_id");
                     if (!app.spotifyLoggedIn) return T("settings.not_logged_in");
-                    return app.spotifyUser.empty() ? T("settings.logged_in") : app.spotifyUser;
+                    return app.spotifyUser.empty() || app.gfx.measure(app.spotifyUser, 17) == 0 ? T("settings.logged_in") : app.spotifyUser;
                 },
                 [](App &app) { app.spotifyMenu(); });
             choice(T("settings.region"), D("region"),
@@ -312,9 +374,12 @@ public:
 
         case CatSystem:
             action("NXMusic by emoc4n", D("about"), [](App &) { return std::string("v" APP_VERSION_STR); }, [](App &) {});
+            action(T("settings.check_updates"), D("check_updates"), none, [](App &app) { app.checkForUpdate(); });
             toggle(T("settings.auto_update"), D("auto_update"), [](App &app) { return app.cfg.autoUpdateCheck; },
                 [](App &app) { app.cfg.autoUpdateCheck = !app.cfg.autoUpdateCheck; app.saveConfig(); });
-            action(T("settings.check_updates"), D("check_updates"), none, [](App &app) { app.checkForUpdate(); });
+            choice(T("settings.update_channel"), D("update_channel"),
+                [](App &app) { return T("settings.channel_" + app.cfg.updateChannel); },
+                [](App &app, int) { app.cfg.updateChannel = app.cfg.updateChannel == "nightly" ? "stable" : "nightly"; app.saveConfig(); });
             action(T("settings.update_source"), D("update_source"),
                 [](App &app) { return app.cfg.updateRepo.empty() ? T("settings.none") : app.cfg.updateRepo; },
                 [](App &app) {

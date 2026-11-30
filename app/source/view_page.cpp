@@ -80,15 +80,19 @@ void PageView::selectChip(App &app, int idx) {
     load(app);
 }
 
-// Parental mode: drop songs marked explicit.
+// Parental mode: drop songs marked explicit, videos and podcasts.
 static void filterExplicit(const App &app, ytm::Page &p) {
     if (!app.cfg.hideExplicit) return;
-    for (auto &sh : p.shelves)
-        sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(), [](const ytm::Item &i) { return i.explicit_; }), sh.items.end());
+    auto hidden = [](const ytm::Item &i) {
+        return i.explicit_ || i.type == ytm::ItemType::Video || i.type == ytm::ItemType::Podcast || i.type == ytm::ItemType::Episode;
+    };
+    for (auto &sh : p.shelves) sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(), hidden), sh.items.end());
+    p.shelves.erase(std::remove_if(p.shelves.begin(), p.shelves.end(), [](const ytm::Shelf &s) { return s.items.empty(); }), p.shelves.end());
 }
 
 void PageView::load(App &app) {
     m_loading = true;
+    m_loadStart = nowMs();
     unsigned gen = ++m_gen;
     std::weak_ptr<View> weak = shared_from_this();
     auto result = std::make_shared<ytm::Page>();
@@ -297,6 +301,26 @@ bool PageView::scrollBy(App &, int x, int y, int dx, int dy) {
     return false;
 }
 
+// Error / timeout panel: alert icon, the reason and a Retry button (A, X or tap).
+void PageView::drawError(App &app, int cx, int cy, const std::string &reason) {
+    Gfx &g = app.gfx;
+    const Theme &th = app.th;
+    std::string msg = reason;
+    if (msg.find("resolve") != std::string::npos) msg = T(app.online ? "error.dns" : "error.no_internet");
+    else if (msg.find("imeout") != std::string::npos || msg.find("timed out") != std::string::npos) msg = T("error.timeout");
+    if (msg.empty()) msg = T("error.unknown");
+    g.icon(Gfx::Icon::Alert, cx - 28, cy - 92, 56, rgb(0xFF6060));
+    g.text(T("status.error"), cx, cy - 26, 24, th.text, 0, Align::Center);
+    g.text(msg, cx, cy + 10, 17, th.textDim, kContentW - 80, Align::Center);
+    std::string label = T("hint.retry");
+    int bw = g.measure(label, 19) + 64, bx = cx - bw / 2, by = cy + 48;
+    g.rrect(bx, by, bw, 46, 23, th.accent);
+    g.icon(Gfx::Icon::Refresh, bx + 18, by + 12, 22, th.accentText);
+    g.text(label, bx + 46, by + 11, 19, th.accentText);
+    app.drawFocus(bx, by, bw, 46, 23);
+    app.hit(bx, by, bw, 46, [this, &app] { refresh(app); });
+}
+
 bool PageView::handleInput(App &app, const Input &in) {
     if (in.down) {   // buttons: the view follows the focus again
         m_touchScroll = false;
@@ -313,6 +337,7 @@ bool PageView::handleInput(App &app, const Input &in) {
     }
 
     if (m_focus < 0) {
+        if (in.pressed(HidNpadButton_A) && (slow() || (!m_loading && !m_page.ok()))) { refresh(app); return true; }
         if (onSearch && in.pressed(HidNpadButton_A)) { onSearch(app); return true; }
         return false;
     }
@@ -487,15 +512,10 @@ void PageView::draw(App &app, int top) {
     int viewH = bottom - top;
 
     if (m_rows.empty()) {
-        if (m_loading) app.drawSpinner(kContentX + kContentW / 2, top + viewH / 2, 22);
-        else if (!m_page.ok()) {
-            g.text(T("status.error"), kContentX + kContentW / 2, top + viewH / 2 - 40, 24, th.text, 0, Align::Center);
-            std::string msg = m_page.error;
-            if (msg.find("resolve") != std::string::npos)
-                msg = T(app.online ? "error.dns" : "error.no_internet");
-            g.text(msg, kContentX + kContentW / 2, top + viewH / 2, 17, th.textDim, kContentW - 40, Align::Center);
-            g.text(GLYPH_X " " + T("hint.retry"), kContentX + kContentW / 2, top + viewH / 2 + 34, 17, th.textDim, 0, Align::Center);
-        } else if (onSearch) {
+        if (slow()) drawError(app, kContentX + kContentW / 2, top + viewH / 2, T("error.slow"));
+        else if (m_loading) app.drawSpinner(kContentX + kContentW / 2, top + viewH / 2, 22);
+        else if (!m_page.ok()) drawError(app, kContentX + kContentW / 2, top + viewH / 2, m_page.error);
+        else if (onSearch) {
             g.icon(Gfx::Icon::Search, kContentX + kContentW / 2 - 32, top + viewH / 2 - 80, 64, th.textFaint);
             g.text(T("search.prompt"), kContentX + kContentW / 2, top + viewH / 2, 22, th.textDim, 0, Align::Center);
             app.hit(kContentX, top, kContentW, viewH, [this, &app] { onSearch(app); });
@@ -540,6 +560,7 @@ void PageView::draw(App &app, int top) {
             case Row::Track: drawTrack(app, r, kContentX, y, f); break;
             case Row::Message:
                 if (r.shelf == -2) break;      // spacer
+                if (!m_page.ok() || slow()) { drawError(app, kContentX + kContentW / 2, y + 90, slow() ? T("error.slow") : m_page.error); break; }
                 g.text(emptyText.empty() ? T("page.empty") : emptyText, kContentX + kContentW / 2, y + 80, 20, th.textDim, kContentW - 40, Align::Center);
                 break;
             }

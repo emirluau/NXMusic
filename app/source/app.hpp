@@ -157,7 +157,7 @@ public:
     // SD-card-only work (no network, no yt/spotify objects): runs on its own
     // thread so it never waits behind slow network jobs.
     void asyncLocal(std::function<void()> work, std::function<void()> done = nullptr);
-    void toast(const std::string &msg);
+    void toast(const std::string &msg, u64 ms = 2800);
     void menu(const std::string &title, std::vector<MenuOption> options);
     std::string keyboard(const std::string &guide, const std::string &initial, bool url = false);
     void hit(int x, int y, int w, int h, std::function<void()> fn);
@@ -180,6 +180,8 @@ public:
     void openOffline(int chip);               // 0 downloads, 1 SD card music
     bool focusInContent() const { return m_area == Area::Content; }
     bool m_wasOnline = true;
+    bool m_appletMode = false;      // running as an applet (Album/hbmenu): limited memory
+    bool m_appletWarned = false;    // startup warning shown once
     AppletHookCookie m_appletHook{};
     void onAppletHook(int type);
     void reloadLibrary();
@@ -205,6 +207,7 @@ public:
     void drawFocus(int x, int y, int w, int h, int radius = 8);
     void drawSpinner(int cx, int cy, int r);
     void drawPlayerBar();
+    int  statusIconsWidth();
     void drawStatusIcons(int right, int y);
 
 private:

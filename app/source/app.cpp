@@ -55,6 +55,9 @@ bool App::init() {
     padInitializeDefault(&m_pad);
     hidInitializeTouchScreen();
     m_lblOk = R_SUCCEEDED(lblInitialize());
+    // Applet mode (Album / hbmenu applet) has less memory and no full-app
+    // services; tell the user instead of failing silently.
+    m_appletMode = appletGetAppletType() != AppletType_Application;
     // Screen-off mode must never outlive the app's focus (HOME, sleep, exit).
     appletHook(&m_appletHook, [](AppletHookType t, void *p) { ((App *)p)->onAppletHook(t); }, this);
 
@@ -231,6 +234,11 @@ void App::update(const Input &inRaw) {
     if (m_screenOff) {
         if (in.down || in.tap) { m_screenOff = false; if (m_lblOk) lblSwitchBacklightOn(0); }
         return;
+    }
+    // The applet-mode warning belongs after the splash screen, not behind it.
+    if (m_appletMode && !m_appletWarned && nowMs() >= m_splashUntil) {
+        m_appletWarned = true;
+        toast(T("toast.applet_mode"), 9000);
     }
     ViewPtr v = top();
     bool modal = v && v->modal();
@@ -574,9 +582,9 @@ void App::asyncLocal(std::function<void()> work, std::function<void()> done) {
     m_localCv.notify_one();
 }
 
-void App::toast(const std::string &msg) {
+void App::toast(const std::string &msg, u64 ms) {
     m_toast = msg;
-    m_toastUntil = nowMs() + 2800;
+    m_toastUntil = nowMs() + ms;
 }
 
 void App::menu(const std::string &title, std::vector<MenuOption> options) {
@@ -1569,6 +1577,17 @@ void App::drawSidebar() {
     }
 }
 
+int App::statusIconsWidth() {
+    // Keep in sync with the right-to-left layout in drawStatusIcons: clock,
+    // battery percentage, battery and Wi-Fi icons, then the optional pills.
+    // The clock is drawn to the left of the pills, so it has to be counted too.
+    int w = gfx.measure("00:00", 20) + 12
+          + gfx.measure("100%", 16) + 6 + 26 + 30;
+    if (!online) w += gfx.measure(T("status.offline"), 15) + 24 + 8;
+    if (m_appletMode) w += gfx.measure(T("status.applet_mode"), 15) + 24 + 8;
+    return w;
+}
+
 void App::drawStatusIcons(int right, int y) {
     u32 pct = 0;
     PsmChargerType charger = PsmChargerType_Unconnected;
@@ -1586,6 +1605,14 @@ void App::drawStatusIcons(int right, int y) {
         x -= w + 8;
         gfx.rrect(x, y - 2, w, 26, 13, th.accent);
         gfx.text(lbl, x + w / 2, y + 2, 15, th.accentText, 0, Align::Center);
+    }
+    if (m_appletMode) {   // limited memory: full app needs title override / a forwarder
+        std::string lbl = T("status.applet_mode");
+        int w = gfx.measure(lbl, 15) + 24;
+        x -= w + 8;
+        gfx.rrect(x, y - 2, w, 26, 13, rgb(0xF5A524));
+        gfx.text(lbl, x + w / 2, y + 2, 15, rgb(0x171717), 0, Align::Center);
+        hit(x, y - 2, w, 26, [this] { toast(T("toast.applet_mode"), 9000); });
     }
     time_t t = time(nullptr);
     struct tm lt;
@@ -1608,23 +1635,29 @@ void App::drawTopBar() {
     gfx.circle(bx + 18, y + 20, 18, th.bg.withAlpha(200));
     gfx.icon(Gfx::Icon::ChevronLeft, bx + 6, y + 8, 24, canBack ? th.text : th.textFaint);
     item(bx, y + 2, 36, 36, TopBack);
-    // search pill
-    int sx = bx + 52, sw = 400;
+    // Right side positions are needed before the search pill: the status
+    // cluster grows with the offline/applet pills, so the search pill gets
+    // whatever room is left instead of running underneath them.
+    int ax = kMainX + kMainW - 52;
+    int gx = ax - 48;
+    int px = gx - 48;
+    int statusLeft = px - 22 - statusIconsWidth();
+    // search pill: fill the room between the back button and the status
+    // cluster, so it grows when they clear and shrinks when pills appear.
+    int sx = bx + 52;
+    int sw = std::max(56, statusLeft - 14 - sx);
     gfx.rrect(sx, y, sw, 40, 20, th.surface);
     gfx.icon(Gfx::Icon::Search, sx + 14, y + 9, 22, th.textDim);
-    gfx.text(T("search.placeholder"), sx + 46, y + 9, 17, th.textFaint, sw - 60);
+    if (sw > 110) gfx.text(T("search.placeholder"), sx + 46, y + 9, 17, th.textFaint, sw - 60);
     item(sx, y, sw, 40, TopSearch);
     // right side: account, settings, now playing, status
-    int ax = kMainX + kMainW - 52;
     gfx.circle(ax + 18, y + 20, 18, th.surface);
     // Until the picture has loaded (or if it fails), show the account icon.
     if (accountPhoto.empty() || !gfx.imageRound(accountPhoto, ax + 18, y + 20, 16, th.surface))
         gfx.icon(Gfx::Icon::Account, ax + 5, y + 7, 26, loggedIn ? th.text : th.textDim);
     item(ax, y + 2, 36, 36, TopAccount);
-    int gx = ax - 48;
     gfx.icon(Gfx::Icon::Settings, gx + 6, y + 8, 24, m_section == SecSettings ? th.accent : th.textDim);
     item(gx, y + 2, 36, 36, TopSettings);
-    int px = gx - 48;
     gfx.icon(Gfx::Icon::Maximize, px + 7, y + 9, 22, th.textDim);
     item(px, y + 2, 36, 36, TopPlayer);
     drawStatusIcons(px - 22, y + 9);
@@ -1892,10 +1925,53 @@ void App::drawFooter() {
 
 void App::drawToast() {
     if (m_toast.empty() || nowMs() > m_toastUntil) return;
-    int w = std::min(900, gfx.measure(m_toast, 18) + 48);
-    int x = (kScreenW - w) / 2, y = kPlayerY - 64;
-    gfx.rrect(x, y, w, 44, 22, rgb(0x050505, 235));
-    gfx.text(m_toast, kScreenW / 2, y + 11, 18, rgb(0xFFFFFF), w - 40, Align::Center);
+    constexpr int kSize = 18, kPadX = 24, kPadY = 11;
+    int maxBoxW = std::min(900, kScreenW - 80);
+    int maxTextW = maxBoxW - kPadX * 2;
+    // Word-wrap so long messages (e.g. the applet-mode warning) show in full
+    // instead of being cut off with an ellipsis.
+    std::vector<std::string> lines;
+    std::string line, word;
+    auto flushWord = [&] {
+        if (word.empty()) return;
+        std::string cand = line.empty() ? word : line + " " + word;
+        if (!line.empty() && gfx.measure(cand, kSize) > maxTextW) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = cand;
+        }
+        word.clear();
+    };
+    for (char c : m_toast) {
+        if (c == ' ') flushWord();
+        else if (c == '\n') { flushWord(); lines.push_back(line); line.clear(); }
+        else word += c;
+    }
+    flushWord();
+    if (!line.empty() || lines.empty()) lines.push_back(line);
+    // A single word longer than the box: hard-break it so nothing is hidden.
+    for (size_t i = 0; i < lines.size();) {
+        if (gfx.measure(lines[i], kSize) <= maxTextW) { i++; continue; }
+        std::string rest = lines[i], head;
+        while (!rest.empty() && gfx.measure(head + rest[0], kSize) <= maxTextW) head += rest[0], rest.erase(0, 1);
+        if (head.empty()) head = rest.substr(0, 1), rest.erase(0, 1);
+        lines[i] = head;
+        lines.insert(lines.begin() + i + 1, rest);
+        i++;
+    }
+    int boxW = 0;
+    for (auto &l : lines) boxW = std::max(boxW, gfx.measure(l, kSize));
+    boxW = std::min(maxBoxW, boxW + kPadX * 2);
+    int lineH = gfx.lineHeight(kSize);
+    int boxH = (int)lines.size() * lineH + kPadY * 2;
+    int x = (kScreenW - boxW) / 2, y = kPlayerY - 20 - boxH;
+    gfx.rrect(x, y, boxW, boxH, 22, rgb(0x050505, 235));
+    int ty = y + kPadY;
+    for (auto &l : lines) {
+        gfx.text(l, kScreenW / 2, ty, kSize, rgb(0xFFFFFF), 0, Align::Center);
+        ty += lineH;
+    }
 }
 
 void App::drawMenu() {
